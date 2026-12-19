@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise data architecture in 3D</title>
+<meta name="claude:search" content="An interactive 3D city model of a large organisation's data architecture. Districts show sources (on-premises data centre, ERP, SaaS vendors, offices and edge devices), ingestion, the cloud data platform (data lake, lakehouse refinery, warehouse, compute), a highlighted AI layer (embeddings, vector database, retrieval, GPU cluster, model hub, agents, guardrails), the people who use results, and governance services. Viewers filter like a BI slicer by business area, responsible team, location or data type to see where their data lives, compare the platform before and after AI, and tap any building for details.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3eeea);--mute:light-dark(#5b5b5b,#b9aea7);--line:light-dark(#e2e2e2,#2d2420);--card:light-dark(#f5f5f4,#1c1512);--acc:#ff4a1c;--ai:#b4489a;--ground:light-dark(#e9e7e3,#1d1916)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+button,select{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+select{font-size:16px;padding-right:8px}
+button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{max-width:1480px;margin:0 auto;padding:28px 16px 12px}
+header h1{font-size:clamp(32px,5vw,52px)}
+header p{margin:10px 0 0;color:var(--mute);max-width:72ch}
+</style>
+<header>
+  <h1>Your data lives in a city of six districts, and AI just built a new one</h1>
+  <p>Fly between districts with the tabs, filter like a BI slicer to see where your data sits, and compare the platform before and after AI. Tap any building for details.</p>
+</header>
+
+<style>
+.tabs{max-width:1480px;margin:0 auto;padding:0 16px 8px;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory}
+.tabs button{flex:none;scroll-snap-align:start;display:flex;align-items:center;gap:8px}
+.tabs button i{width:10px;height:10px;border-radius:2px;background:var(--c)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button.ai{border-color:var(--ai)}
+.tabs button.ai b{font-size:11px;font-weight:600;background:var(--ai);color:#fff;border-radius:4px;padding:1px 6px}
+.filters{max-width:1480px;margin:0 auto;padding:0 16px 10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:end}
+.filters label{display:grid;gap:3px;font-size:13px;font-weight:600;color:var(--mute)}
+@media(max-width:760px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters button{grid-column:1/-1}}
+</style>
+<nav class="tabs" id="tabs" role="tablist" aria-label="Districts"></nav>
+<div class="filters" role="group" aria-label="Filter the architecture">
+  <label>Business area<select id="f-dom"></select></label>
+  <label>Responsible team<select id="f-team"></select></label>
+  <label>Where it runs<select id="f-loc"></select></label>
+  <label>Data type<select id="f-type"></select></label>
+  <button id="fclear">Clear filter</button>
+</div>
+
+<style>
+.stage{max-width:1480px;margin:0 auto;padding:0 16px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+.view.night{background:#0f1216;border-color:#0f1216}
+.view.night .legend span{background:rgba(15,18,22,.85);color:#e5e7eb}
+.view{position:relative;height:min(80vh,860px);min-height:440px;border-radius:14px;overflow:hidden;background:var(--ground);border:1px solid var(--line)}
+.view canvas{display:block;width:100%;height:100%;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:grid;gap:1px;white-space:nowrap;padding:5px 10px 6px 12px;border-radius:6px;background:light-dark(rgba(255,255,255,.97),rgba(24,19,16,.95));color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18);border-left:4px solid var(--zc,#888);will-change:transform;line-height:1.2}
+.lb b{font-size:13px;font-weight:600}.lb small{font-size:11px;color:var(--mute)}
+.lb.sel{outline:2px solid var(--acc)}
+.lb.sign{font-family:"Sofia Sans Condensed",sans-serif;font-size:17px;font-weight:800;background:var(--zc);color:#fff;border:0;padding:5px 12px}
+.lb.bd{font-size:11px;font-weight:600;background:light-dark(rgba(255,255,255,.8),rgba(24,19,16,.8));border:1px dashed var(--mute);box-shadow:none;transform:translate(0,-100%)}
+.lb.edge{font-size:11px;font-weight:600;border-left-width:0;padding:3px 8px;border-radius:999px;display:flex;gap:6px;align-items:center}
+.lb.edge i{width:8px;height:8px;border-radius:50%;background:var(--zc)}
+.lb.role{border-left:0;border-radius:999px;padding:3px 10px 3px 6px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;background:var(--zc);color:#fff}
+.lb.role i{width:14px;height:14px;border-radius:50%;background:#fff;opacity:.9;position:relative}
+.lb.role i::after{content:"";position:absolute;left:4px;top:3px;width:6px;height:6px;border-radius:50%;background:var(--zc)}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;text-align:center;padding:20px}
+.legend{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.legend span{font-size:12px;padding:2px 8px;border-radius:5px;background:light-dark(rgba(255,255,255,.92),rgba(18,13,11,.88));display:flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button[aria-pressed=true]{background:var(--ai);color:#fff}
+aside{background:var(--card);border-radius:14px;padding:20px;border:1px solid var(--line);align-self:start}
+aside.ai{border-color:var(--ai);box-shadow:inset 0 4px 0 var(--ai)}
+aside .zn{font-size:13px;font-weight:600;color:var(--acc)}
+aside.ai .zn{color:var(--ai)}
+aside h2{font-size:30px;margin:4px 0 8px}
+aside dl{margin:14px 0 0;display:grid;gap:10px}
+aside dt{font-size:13px;font-weight:600;color:var(--mute)}
+aside dd{margin:2px 0 0;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.chips button{min-height:40px;font-size:14px;padding:0 12px}
+.path{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.path li{display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px;font-size:14px;align-items:start}
+.path li i{width:10px;height:10px;border-radius:2px;margin-top:5px;background:var(--c)}
+.path li b{font-weight:600}
+.path li span{color:var(--mute)}
+.step{font-size:13px;color:var(--mute);margin-top:12px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.cmp div{border-radius:8px;padding:10px;font-size:14px;background:var(--bg);border:1px solid var(--line)}
+.cmp div:last-child{border-color:var(--ai)}
+.cmp b{display:block;font-size:12px;color:var(--mute);margin-bottom:2px}
+</style>
+<section class="stage">
+  <div>
+    <div class="view" id="view">
+      <div id="load">Loading the 3D city…</div>
+      <div id="labels"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="bar">
+      <button class="pri" id="tour">Play tour</button>
+      <button id="prev">Previous</button>
+      <button id="next">Next</button>
+      <button id="reset">Overview</button>
+      <div class="seg" role="group" aria-label="Era">
+        <button id="m-before" aria-pressed="false">Before AI</button>
+        <button id="m-after" aria-pressed="true">With AI</button>
+      </div>
+      <button id="shift">Play the AI shift</button>
+      <button id="roles" aria-pressed="true">Hide people</button>
+      <button id="night" aria-pressed="true">Day view</button>
+    </div>
+  </div>
+  <aside id="info" aria-live="polite">
+    <div class="zn" id="izone">Overview</div>
+    <h2 id="ititle"></h2>
+    <p id="iwhat" style="margin:0"></p>
+    <div id="iextra"></div>
+    <dl id="idl"></dl>
+    <div class="chips" id="ichips"></div>
+    <div class="step" id="istep"></div>
+  </aside>
+</section>
+
+<style>
+.flow{max-width:1280px;margin:40px auto 0;padding:0 16px}
+.flow h2{font-size:clamp(28px,4vw,40px);margin-bottom:14px}
+.chg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.chg div{border-top:4px solid var(--ai);padding-top:10px}
+.chg h3{margin:0 0 4px;font-size:17px}
+.chg p{margin:0;color:var(--mute);font-size:15px}
+footer{max-width:1280px;margin:36px auto 40px;padding:0 16px;color:var(--mute);font-size:13px}
+</style>
+<section class="flow">
+  <h2>What AI changed in the enterprise data architecture</h2>
+  <div class="chg" id="changes"></div>
+</section>
+<footer>A general reference model of a large organisation. Product names are common examples, not recommendations. Particle colours show the type of data, not real volumes.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const ZONES = [
+ {id:'src', n:1, name:'Sources', x:-53.5, w:31, z:-14, d:25, c:0x3b6ea5, css:'#3b6ea5',
+  what:'Where data is born: the company\'s own data centre, cloud apps rented from vendors, office documents, and machines, stores and devices at the edge.', why:'Every report and every AI answer starts here, in many systems and formats.', ai:'Documents, emails and chats became valuable data, not just tables.'},
+ {id:'ing', n:2, name:'Ingestion', x:-20.5, w:9, z:-12, d:23, c:0x7a5cc4, css:'#7a5cc4',
+  what:'Pipelines and integrations that move data out of sources: batch jobs deliver in scheduled loads, streaming delivers events within seconds, and the integration platform connects systems to each other through APIs.', why:'Source systems run the business; they are not built for analysis. Ingestion moves a copy somewhere safe.', ai:'Agents need fresher data, so more data moves as streams and change events.'},
+ {id:'cld', n:3, name:'Data platform', x:-8.5, w:23, z:-12, d:22, c:0x1f8a70, css:'#1f8a70',
+  what:'The cloud data platform: a lake keeps everything raw, the lakehouse refines it bronze → silver → gold, the warehouse serves fast SQL, and the semantic layer fixes what each number means.', why:'This is where data becomes clean, joined and trustworthy: one version of the truth.', ai:'Tables, files and AI assets now sit on one governed storage layer, so BI and AI use the same data.'},
+ {id:'ai', n:4, name:'AI layer', x:17, w:21, z:-12, d:22, c:0xb4489a, css:'#b4489a', isNew:true,
+  what:'The newest layer. It turns governed data into predictions, answers and actions: embeddings and a vector database for documents, retrieval, GPU compute, models and LLMs, agents, and guardrails at the exit.', why:'Reports explain the past. This layer predicts, answers questions in plain language and can act.', ai:'This whole layer is what AI added; its quality depends on everything upstream.'},
+ {id:'ppl', n:5, name:'People & apps', x:40.5, w:13, z:-12, d:22, c:0x6b6b6b, css:'#6b6b6b',
+  what:'Executives, analysts, data scientists, employees and customers who use the results through dashboards, notebooks, chat and apps.', why:'Data only creates value when someone decides or acts on it.', ai:'People increasingly ask in plain language and get an answer or an action back.'},
+ {id:'gov', n:6, name:'Governance & security', x:-53.5, w:107, z:13, d:6, c:0x2b2b2e, css:'#2b2b2e',
+  what:'City services that run under every district: a catalog of all data with owners and lineage, access control and checkpoints, and quality monitoring.', why:'Without them nobody trusts the numbers and sensitive data leaks.', ai:'The EU AI Act asks for documented lineage, and AI must never show a user data they may not see.'}
+];
+const ZB = {}; ZONES.forEach(z => ZB[z.id] = z);
+
+const DOM = {fin:['Finance','invoices, ledger, budgets','Finance data owner (CFO office)'], sales:['Sales & customers','customers, orders, contracts','Head of sales operations'], ops:['Operations & assets','assets, maintenance, sensors, inventory','Operations data owner'], hr:['HR & people','employees, payroll, absences (highly sensitive)','HR data owner with the data protection officer'], prod:['Product & digital','app usage, clicks, product events','Product data owner']};
+const TEAM = {it:'IT operations', de:'Data engineering', dm:'Data management (stewards)', bi:'Analytics & BI', ml:'Data science & ML', ai:'AI engineering', sec:'Governance & security', ot:'OT / plant engineering', users:'Business users'};
+const LOC = {onprem:'Company data centre', saas:'SaaS vendor clouds', edge:'Edge (plants, stores, devices)', cloud:'Cloud region', users:'Users\' devices', all:'Everywhere'};
+const TYPES = {s:['Structured tables','#3b82f6'], e:['Events & streams','#14b8a6'], u:['Documents & text','#f59e0b'], a:['Embeddings & AI','#d946ef'], r:['Results & answers','#ff4a1c']};
+const ALL = ['fin','sales','ops','hr','prod'];
+
+const N = [
+ {id:'dc', z:'src', k:'datacenter', p:[-47,-9], t:'On-premises data centre', sh:'Local disks and SAN storage', loc:'onprem', team:'it', dom:['fin','ops','hr'], what:'The company\'s own server rooms: rows of racks running the ERP, databases and older systems that have not moved to the cloud.', stored:'On local disks and storage arrays (SAN/NAS), replicated to a second site and backed up.', where:'Company-owned building, often near headquarters.', tools:'VMware, Windows and Linux servers, storage arrays', who:'IT operations'},
+ {id:'erp', z:'src', k:'dbcluster', p:[-37.5,-9], t:'SAP ERP (S/4HANA)', sh:'Relational tables on SAP HANA', loc:'onprem', team:'it', dom:['fin','ops','hr'], what:'The core business system: finance, controlling, purchasing, materials, plant maintenance (assets) and HR, all in one system.', stored:'Relational tables on the SAP HANA in-memory database: one row per invoice, order, material or asset.', where:'Company data centre, or SAP\'s private cloud (RISE with SAP).', tools:'SAP S/4HANA on SAP HANA', who:'Finance, procurement, maintenance, HR'},
+ {id:'mdm', z:'src', k:'mdm', p:[-31,-9], t:'Master data (SAP MDG)', sh:'Golden records with approval workflow', loc:'onprem', team:'dm', dom:['fin','sales','ops'], what:'The governed home of master data: one trusted "golden record" for each customer, supplier, material and asset, created through an approval workflow and shared with every system.', stored:'Golden-record tables with matching rules, approval history and change log, next to the ERP.', where:'Company data centre next to the ERP, or SAP private cloud.', tools:'SAP Master Data Governance (MDG); alternatives: Informatica MDM, Profisee', who:'Data stewards and data owners'},
+ {id:'opdb', z:'src', k:'dbsmall', p:[-37.5,-3.5], t:'SQL databases', sh:'Relational tables (Oracle, SQL Server)', loc:'onprem', team:'it', dom:['prod','sales','ops'], what:'Relational databases behind in-house applications, customer portals and plant systems.', stored:'Relational tables in Oracle, Microsoft SQL Server or PostgreSQL, tuned for live transactions.', where:'Company data centre (some already moved to Azure SQL).', tools:'Oracle, Microsoft SQL Server, PostgreSQL', who:'Application and database teams'},
+ {id:'bw', z:'src', k:'bwhouse', p:[-30.5,-3.5], t:'SAP BW (legacy warehouse)', sh:'InfoProviders on SAP HANA', loc:'onprem', team:'bi', dom:['fin','ops','sales'], what:'SAP\'s classic data warehouse. Many companies still run finance and controlling reports here while they move to the cloud platform.', stored:'InfoProviders and data store objects on SAP HANA, loaded nightly from the ERP.', where:'Company data centre, next to the ERP.', tools:'SAP BW/4HANA, SAP Analysis for Office', who:'Controllers, BI developers'},
+ {id:'saas', z:'src', k:'vendor', p:[-48,6], t:'SaaS apps (CRM, HR)', sh:'In the vendor\'s databases', loc:'saas', team:'it', dom:['sales','hr'], what:'Business apps rented as a service: customer management, HR and payroll, IT service desk.', stored:'In the vendor\'s own databases; the company reaches its data only through APIs.', where:'The vendor\'s data centres, outside the company.', tools:'Salesforce, SAP SuccessFactors, Workday, ServiceNow', who:'Sales, HR, customer service, IT'},
+ {id:'files', z:'src', k:'office', p:[-39.5,5.5], t:'Documents & email (M365)', sh:'Files in document libraries', loc:'saas', team:'users', dom:ALL, what:'Spreadsheets, PDFs, contracts, emails, manuals and drawings: the unstructured half of company knowledge.', stored:'As files in SharePoint and OneDrive libraries and Exchange mailboxes, with little structure.', where:'Microsoft 365 (Microsoft\'s cloud), some old file servers on-premises.', tools:'SharePoint, OneDrive, Exchange, Teams', who:'Everyone'},
+ {id:'hist', z:'src', k:'historian', p:[-27.5,1.8], t:'OT historian (SCADA)', sh:'Time-series by sensor tag', loc:'edge', team:'ot', dom:['ops'], what:'Stores measurements from plant control systems (SCADA): temperatures, pressures, power output, often every second, for years.', stored:'A compressed time-series database, one stream per sensor tag.', where:'At the plants and in a central OT network, separated from office IT by a firewall.', tools:'AVEVA PI (OSIsoft PI), Siemens, ABB historians', who:'Plant engineers, operations, reliability teams'},
+ {id:'iot', z:'src', k:'factory', p:[-28.5,7.8], t:'Plants, assets & devices', sh:'Sensor signals and events', loc:'edge', team:'ot', dom:['ops','prod'], what:'Plants, machines, sensors, vehicles and customer devices producing a constant stream of signals.', stored:'Briefly on controllers and edge gateways before being sent on.', where:'At the edge: plants, substations, shops, vehicles, phones.', tools:'SCADA, PLCs, OPC UA, MQTT, IoT gateways', who:'Operations, field technicians'},
+ {id:'ipaas', z:'ing', k:'ipaas', p:[-16,0.5], t:'Integration platform (APIs)', sh:'Messages in transit, API logs', loc:'cloud', team:'it', dom:ALL, what:'Connects systems to each other in real time: an order in the CRM creates a customer in the ERP, master data reaches every app.', stored:'Nothing kept long; message queues and API call logs.', where:'Cloud integration service with connectors into the company network.', tools:'SAP Integration Suite, MuleSoft, Azure Integration Services, API Management', who:'Integration developers'},
+ {id:'batch', z:'ing', k:'depot', p:[-16,-7], t:'Batch pipelines', sh:'In transit, scheduled loads', loc:'cloud', team:'de', dom:ALL, what:'Scheduled jobs that copy data from sources, for example nightly or hourly (ETL / ELT).', stored:'Nothing kept; it moves data and logs what ran, when and how much.', where:'Cloud integration service with agents inside the company network.', tools:'Azure Data Factory, Fivetran, Airbyte', who:'Data engineers'},
+ {id:'stream', z:'ing', k:'stream', p:[-16,6.5], t:'Streaming', sh:'Event log, kept about 7 days', loc:'cloud', team:'de', dom:['ops','prod','sales'], what:'Events and database changes arrive within seconds instead of overnight.', stored:'In a replayable log of topics, typically kept for days.', where:'Cloud-managed streaming service.', tools:'Apache Kafka, Azure Event Hubs, Debezium (CDC)', who:'Data engineers'},
+ {id:'lake', z:'cld', k:'reservoir', p:[-3.5,-6.5], t:'Data lake', sh:'Raw files in object storage', loc:'cloud', team:'de', dom:ALL, what:'Cheap, almost unlimited storage that keeps everything in its original form.', stored:'Files in object storage: Parquet, CSV, JSON, PDFs, images, in folders by source and date.', where:'Cloud region, e.g. West Europe.', tools:'Azure Data Lake Storage, Amazon S3', who:'Data engineers'},
+ {id:'lh', z:'cld', k:'refinery', p:[3.5,-6.5], t:'Lakehouse', sh:'Bronze → silver → gold Delta tables', loc:'cloud', team:'de', dom:ALL, what:'Refines lake data in three stages: bronze is the raw copy, silver is cleaned and joined, gold is ready for business use.', stored:'Parquet files plus a transaction log (Delta Lake or Iceberg), so tables have versions and "time travel".', where:'Same cloud region as the lake.', tools:'Databricks, Microsoft Fabric, Delta Lake', who:'Data and analytics engineers'},
+ {id:'dwh', z:'cld', k:'warehouse', p:[10,-6.5], t:'Data warehouse', sh:'Columnar star-schema tables', loc:'cloud', team:'bi', dom:['fin','sales','ops','hr'], what:'Highly structured tables for fast SQL across years of history.', stored:'Columnar storage: each column stored and compressed separately, modelled as star schemas (facts and dimensions).', where:'Cloud region, managed service.', tools:'Snowflake, BigQuery, Fabric Warehouse', who:'Analysts, BI developers'},
+ {id:'compute', z:'cld', k:'plant', p:[-2.5,5], t:'Compute (CPU)', sh:'Processes in memory, keeps nothing', loc:'cloud', team:'de', dom:ALL, what:'Clusters that clean, join and transform data. Storage and compute are separate, so each scales on its own.', stored:'Nothing permanent; servers start, work in memory, then shut down.', where:'Cloud region, rented by the second.', tools:'Apache Spark, dbt, SQL engines', who:'Data engineers'},
+ {id:'sem', z:'cld', k:'semtower', p:[7,5], t:'Semantic layer', sh:'Metric definitions as code', loc:'cloud', team:'bi', dom:['fin','sales','ops','hr'], what:'One shared definition of each business number, so "revenue" means the same in every report and to every AI.', stored:'Metric and model definitions on top of gold tables.', where:'Inside the BI or data platform.', tools:'Power BI semantic models, dbt metrics', who:'Analytics engineers'},
+ {id:'embed', z:'ai', k:'embedplant', p:[21.5,-7], t:'Embedding model', sh:'Turns text chunks into vectors', loc:'cloud', team:'ai', dom:ALL, era:'ai', what:'Splits documents into chunks and turns each into an embedding: a list of numbers that captures its meaning.', stored:'Nothing kept; it converts text from the lake into vectors.', where:'Cloud GPUs or a provider API.', tools:'Azure OpenAI embeddings, open-source models', who:'AI engineers'},
+ {id:'vec', z:'ai', k:'silo', p:[27.5,-7], t:'Vector database', sh:'Embeddings with a similarity index', loc:'cloud', team:'ai', dom:ALL, era:'ai', what:'Stores embeddings so AI can search documents by meaning, not exact words.', stored:'Hundreds of numbers per text chunk, indexed so similar ones are found in milliseconds, with each chunk\'s access rights.', where:'Cloud region, next to the models.', tools:'Azure AI Search, pgvector, Pinecone', who:'AI engineers'},
+ {id:'rag', z:'ai', k:'router', p:[33.5,-7], t:'Retrieval (RAG)', sh:'Builds context per question', loc:'cloud', team:'ai', dom:ALL, era:'ai', what:'For each question, finds the most relevant document chunks and facts and passes them to the model as context.', stored:'Nothing permanent; context is built per question.', where:'Cloud app layer.', tools:'LangChain, LlamaIndex, Azure AI Search', who:'AI engineers'},
+ {id:'feat', z:'ai', k:'containers', p:[21.5,0.5], t:'Feature store', sh:'Offline tables + online key-value', loc:'cloud', team:'ml', dom:['sales','ops','prod'], what:'Ready-made model inputs, such as "orders in the last 30 days", calculated the same way for training and live use.', stored:'Offline copy in lakehouse tables; fast online copy in a key-value store.', where:'Cloud data platform.', tools:'Databricks Feature Store, Feast', who:'Data scientists, ML engineers'},
+ {id:'llm', z:'ai', k:'modelhub', p:[27.5,0.5], t:'Models & LLMs', sh:'Model weights, used through APIs', loc:'cloud', team:'ai', dom:ALL, era:'ai', what:'Large language models that read and write text, next to the company\'s own forecasting and classification models.', stored:'Model weights on GPU servers; LLMs are usually called through a provider API.', where:'Cloud GPUs or a provider API (Azure OpenAI, Anthropic).', tools:'Claude, GPT, open-weight models', who:'AI engineers, data scientists'},
+ {id:'agent', z:'ai', k:'opscenter', p:[33.5,0.5], t:'AI agents', sh:'Task memory, governed access', loc:'cloud', team:'ai', dom:ALL, era:'ai', what:'Programs that use an LLM to plan steps, look up data, call tools and act, with a human approving risky actions.', stored:'Short-term task memory; reads data only through governed access.', where:'Chat tools and business apps.', tools:'LangGraph, Claude, Copilot', who:'Employees, customers'},
+ {id:'gpu', z:'ai', k:'gpuhall', p:[21.5,6.8], t:'GPU cluster', sh:'Accelerators for training & inference', loc:'cloud', team:'ai', dom:ALL, era:'ai', what:'Graphics processors built for the maths of neural networks: used to fine-tune and run models.', stored:'Nothing permanent; models are loaded into GPU memory to run.', where:'Cloud region, often reserved capacity.', tools:'NVIDIA GPUs on Azure, AWS, Google Cloud', who:'AI and ML engineers'},
+ {id:'reg', z:'ai', k:'archive', p:[27.5,6.8], t:'Model registry & MLOps', sh:'Versioned models with lineage', loc:'cloud', team:'ml', dom:['sales','ops','prod'], what:'Keeps every model version with its data, code, metrics and approval, and monitors models in production for drift.', stored:'Versioned model files plus metadata: which data, which code, which results.', where:'Cloud data platform.', tools:'MLflow, Azure ML', who:'ML engineers'},
+ {id:'guard', z:'ai', k:'gate', p:[38.2,0.5], t:'Guardrails & evaluation', sh:'Rules, test sets, answer logs', loc:'cloud', team:'sec', dom:ALL, era:'ai', what:'A checkpoint on every AI answer: blocks data the user may not see, filters unsafe output, and tests quality.', stored:'Policies, test sets and an audit log of answers.', where:'Between the AI layer and the users.', tools:'Content filters, evaluation suites, access checks', who:'AI, security and compliance teams'},
+ {id:'exec', z:'ppl', k:'hq', p:[47,-7], t:'Executives', sh:'Read dashboards', loc:'users', team:'users', dom:['fin','sales','ops','hr'], what:'Track the business through dashboards built on gold tables and the semantic layer.', stored:'Nothing stored; they read live reports.', where:'Browser and phone.', tools:'Power BI, Tableau', who:'Management'},
+ {id:'analyst', z:'ppl', k:'block', p:[44,0], t:'Analysts', sh:'Saved queries and reports', loc:'users', team:'bi', dom:['fin','sales','ops'], what:'Answer business questions with SQL and reports.', stored:'Saved queries and reports.', where:'BI tools and SQL editors.', tools:'SQL, Power BI, Excel', who:'Finance, sales and operations analysts'},
+ {id:'ds', z:'ppl', k:'lab', p:[50,0], t:'Data scientists', sh:'Notebooks and experiments', loc:'users', team:'ml', dom:['sales','ops','prod'], what:'Build forecasting and ML models from features and lakehouse data.', stored:'Notebooks, experiments and model versions.', where:'Cloud notebooks.', tools:'Python, notebooks, MLflow', who:'Data science team'},
+ {id:'biz', z:'ppl', k:'resid', p:[47,6.5], t:'Employees & customers', sh:'Chat history, app data', loc:'users', team:'users', dom:['sales','prod','hr'], what:'Ask in plain language and get answers or actions from AI agents and apps.', stored:'Chat history and app data.', where:'Chat tools, websites, mobile apps.', tools:'Teams, Slack, customer apps', who:'Everyone, including customers'},
+ {id:'cat', z:'gov', k:'cityhall', p:[-14,16], t:'Data catalog & lineage', sh:'Owners, definitions, lineage', loc:'all', team:'sec', dom:ALL, what:'A searchable register of every dataset: its owner, meaning, quality score and where it came from.', stored:'Metadata about the data, not the data itself.', where:'Cloud governance service, scanning all locations.', tools:'Microsoft Purview, Unity Catalog, Collibra', who:'Data owners and everyone searching for data'},
+ {id:'access', z:'gov', k:'soc', p:[8,16], t:'Access & security', sh:'Roles, permissions, audit logs', loc:'all', team:'sec', dom:ALL, what:'Decides who may see which rows and columns, everywhere, including through AI. The barriers on the roads are its checkpoints.', stored:'Identities, roles, permissions and audit logs.', where:'Identity service across cloud, on-premises and SaaS.', tools:'Entra ID, Unity Catalog, row-level security', who:'Security team'},
+ {id:'dq', z:'gov', k:'qa', p:[30,16], t:'Data quality monitoring', sh:'Rules and scores over time', loc:'all', team:'sec', dom:ALL, what:'Automatic tests for completeness, duplicates, valid formats and freshness. The booths at the lake are its inspection points.', stored:'Quality rules and scores over time.', where:'Inside pipelines and the platform.', tools:'dbt tests, Great Expectations, Purview', who:'Data engineers and data stewards'}
+];
+
+const EDGES = [['dc','batch','s'],['erp','batch','s'],['opdb','batch','s'],['saas','batch','s'],['files','batch','u'],['iot','hist','e'],['hist','stream','e'],['opdb','stream','e'],
+ ['erp','mdm','s'],['saas','mdm','s'],['mdm','erp','s',1],['mdm','batch','s'],['erp','bw','s'],['bw','batch','s'],['erp','ipaas','e'],['ipaas','saas','e'],['ipaas','stream','e'],
+ ['batch','lake','s'],['batch','lake','u',1],['stream','lake','e'],['lake','lh','s'],['compute','lh','s'],['lh','dwh','s'],['dwh','sem','s'],
+ ['lake','embed','u'],['embed','vec','a'],['vec','rag','a'],['rag','llm','a'],['gpu','llm','a'],['lh','feat','s'],['feat','llm','s'],['llm','reg','a'],['llm','agent','a'],['sem','agent','s'],['agent','guard','r'],
+ ['guard','biz','r'],['sem','exec','r'],['sem','analyst','r'],['feat','ds','s'],['reg','ds','r'],['dwh','analyst','s']];
+const ELBL = {'dc>batch':'Legacy app tables, nightly','erp>batch':'Finance, orders, assets, nightly','opdb>batch':'App tables, hourly','saas>batch':'CRM and HR records via API','files>batch':'Documents, on change','iot>hist':'Measurements, every second','hist>stream':'Sensor time series','opdb>stream':'Change events (CDC)',
+ 'erp>mdm':'New material, supplier, asset requests','saas>mdm':'Customer records','mdm>erp*':'Approved master data','mdm>batch':'Golden records','erp>bw':'SAP extractors, nightly','bw>batch':'Legacy report tables','erp>ipaas':'Business events (orders, invoices)','ipaas>saas':'System-to-system sync','ipaas>stream':'Business events',
+ 'batch>lake':'Raw table extracts','batch>lake*':'Raw documents','stream>lake':'Event history','lake>lh':'Raw files into bronze','compute>lh':'Spark and dbt jobs','lh>dwh':'Gold tables','dwh>sem':'Facts and dimensions',
+ 'lake>embed':'Documents to chunk','embed>vec':'Embeddings','vec>rag':'Most similar chunks','rag>llm':'Question plus context','gpu>llm':'GPU capacity','lh>feat':'Feature tables','feat>llm':'Model features','llm>reg':'Model versions, metrics',
+ 'llm>agent':'Answers and tool calls','sem>agent':'Governed metrics','agent>guard':'Draft answers','guard>biz':'Checked answers','sem>exec':'Dashboards','sem>analyst':'Reports','feat>ds':'Training data','reg>ds':'Model results','dwh>analyst':'SQL queries'};
+
+const BOUNDS = [
+ {t:'Company data centre (on-premises)', x1:-53, x2:-23, z1:-13.5, z2:-0.6, c:0x1e3a5f},
+ {t:'SaaS vendor clouds (external)', x1:-53, x2:-35.2, z1:0.6, z2:10.6, c:0x6b7280},
+ {t:'Plants & OT network (edge)', x1:-34.4, x2:-23, z1:0.6, z2:10.6, c:0x6b7280},
+ {t:'Cloud region, e.g. West Europe', x1:-21, x2:39.6, z1:-13.2, z2:11, c:0x0f766e},
+ {t:'Users\' devices', x1:40.2, x2:53.5, z1:-12.5, z2:10.5, c:0x6b7280}
+];
+const ROLES = [
+ {id:'r-arch', t:'Data architects', p:[1.5,9.6], c:'#1f8a70', what:'Design the whole city: which platforms, how data flows, naming standards and how layers connect.', does:'Draw target architecture, choose platforms, set modelling and integration standards, review new projects.', tools:'Architecture diagrams, cloud platforms, data modelling tools', works:['lake','lh','dwh','ipaas','mdm','cat']},
+ {id:'r-de', t:'Data engineers', p:[-13,10.2], c:'#7a5cc4', what:'Build and run the pipelines that move and refine data.', does:'Build ingestion, bronze → silver → gold transformations, data quality tests and monitoring.', tools:'Python, SQL, Spark, dbt, Azure Data Factory, Kafka', works:['batch','stream','lake','lh','compute','dq']},
+ {id:'r-stew', t:'Data stewards', p:[-34.5,-0.2], c:'#c9a23a', what:'Own the quality of master data for their domain.', does:'Approve new materials, suppliers and customers, fix duplicates, define data standards.', tools:'SAP MDG, data catalog, Excel', works:['mdm','erp','cat','dq']},
+ {id:'r-it', t:'IT operations', p:[-50.5,-1.6], c:'#3b6ea5', what:'Keep servers, databases and business systems running and secure.', does:'Patch servers, run backups, manage capacity, support SAP and databases.', tools:'VMware, monitoring tools, SAP Basis', works:['dc','erp','opdb','bw']},
+ {id:'r-ot', t:'Plant engineers (OT)', p:[-24.6,5.2], c:'#64748b', what:'Run the plants and the operational technology network.', does:'Maintain sensors and SCADA, manage the historian, release plant data to IT.', tools:'SCADA, PI System, PLC tools', works:['iot','hist']},
+ {id:'r-an', t:'Data analysts', p:[11.8,9.6], c:'#0f766e', what:'Turn gold data into reports and answers for the business.', does:'Write SQL, build Power BI reports, define KPIs with the business.', tools:'SQL, Power BI, Excel', works:['dwh','sem','analyst']},
+ {id:'r-ds', t:'Data scientists', p:[18.6,3.2], c:'#8e5a86', what:'Build models that predict: demand, failures, churn, prices.', does:'Explore data, create features, train and evaluate models.', tools:'Python, notebooks, MLflow, feature store', works:['feat','reg','gpu','ds']},
+ {id:'r-ai', t:'AI engineers', p:[36.6,-4.2], c:'#b4489a', what:'Build AI assistants and agents on top of company data.', does:'Set up retrieval (RAG), connect LLMs, build agents, add guardrails and evaluations.', tools:'LLM APIs, vector databases, LangGraph, evaluation tools', works:['embed','vec','rag','llm','agent','guard']},
+ {id:'r-exec', t:'CEO & executives', p:[51.6,-3.4], c:'#ff4a1c', what:'Decide strategy and investments based on trusted numbers.', does:'Read dashboards, ask AI assistants for summaries, sponsor data and AI programmes.', tools:'Power BI dashboards, AI assistants', works:['exec','sem']},
+ {id:'r-user', t:'Business users', p:[42.2,9.7], c:'#6b6b6b', what:'Do the daily work in finance, sales, HR and operations.', does:'Use apps and reports, ask the AI assistant questions, enter data in source systems.', tools:'SAP, CRM, Teams, AI assistant', works:['biz','agent','erp','saas']},
+ {id:'r-sec', t:'Governance & security team', p:[17.5,18.6], c:'#2b2b2e', what:'Make sure data is trusted, protected and used legally.', does:'Run the catalog, manage access, check GDPR and EU AI Act compliance, monitor quality.', tools:'Purview, Entra ID, audit tools', works:['cat','access','dq','guard']}
+];
+
+const SHIFT = [
+ {f:'files', show:['embed'], t:'Documents became data', b:'PDFs, emails and contracts sat in folders; only tables reached the platform.', a:'Documents flow into the lake and are chunked and embedded, so AI can use company knowledge.'},
+ {f:'vec', show:['vec'], t:'A new kind of database', b:'Relational tables and columnar warehouses only.', a:'Vector databases store meaning as numbers and search by similarity.'},
+ {f:'gpu', show:['gpu'], t:'GPU compute next to CPU clusters', b:'CPU clusters for ETL, SQL and classic ML.', a:'GPU capacity to fine-tune and run large models.'},
+ {f:'llm', show:['llm','rag'], t:'Models that read and write', b:'Models predicted numbers from features.', a:'LLMs answer questions using retrieved company context (RAG).'},
+ {f:'agent', show:['agent'], t:'From reports to answers and actions', b:'People opened dashboards and drew their own conclusions.', a:'Agents answer in plain language and can act, with a human approving risky steps.'},
+ {f:'guard', show:['guard'], t:'Guardrails and AI governance', b:'Access control was set per report and per table.', a:'Every AI answer is checked: permissions, safety and quality, with an audit log for the EU AI Act.'}
+];
+$('changes').innerHTML = SHIFT.map((s, i) => '<div><h3>' + (i + 1) + '. ' + esc(s.t) + '</h3><p><b>Before:</b> ' + esc(s.b) + '</p><p style="margin-top:4px"><b>Now:</b> ' + esc(s.a) + '</p></div>').join('');
+
+$('tabs').innerHTML = '<button role="tab" data-z="" aria-selected="true">Overview</button>' + ZONES.map(z => '<button role="tab" data-z="' + z.id + '" aria-selected="false"' + (z.isNew ? ' class="ai"' : '') + ' style="--c:' + z.css + '"><i></i>' + z.n + ' ' + esc(z.name) + (z.isNew ? ' <b>New</b>' : '') + '</button>').join('');
+const opt = (o, label) => '<option value="">' + label + '</option>' + Object.keys(o).map(k => '<option value="' + k + '">' + esc(Array.isArray(o[k]) ? o[k][0] : o[k]) + '</option>').join('');
+$('f-dom').innerHTML = opt(DOM, 'All areas');
+$('f-team').innerHTML = opt(TEAM, 'All teams');
+$('f-loc').innerHTML = opt({onprem:LOC.onprem, saas:LOC.saas, edge:LOC.edge, cloud:LOC.cloud, users:LOC.users}, 'All locations');
+$('f-type').innerHTML = opt(TYPES, 'All data types');
+$('legend').innerHTML = Object.keys(TYPES).map(k => '<span style="--c:' + TYPES[k][1] + '"><i></i>' + esc(TYPES[k][0]) + '</span>').join('');
+
+const byId = {}; N.forEach(n => byId[n.id] = n);
+const ORDER = ['src','ing','cld','ai','ppl','gov'];
+
+function setPanel(o){
+  $('info').classList.toggle('ai', !!o.ai);
+  $('izone').textContent = o.zone || '';
+  $('ititle').textContent = o.title || '';
+  $('iwhat').textContent = o.what || '';
+  $('iextra').innerHTML = o.extra || '';
+  $('idl').innerHTML = (o.rows || []).map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('');
+  $('ichips').innerHTML = o.chips || '';
+  $('istep').textContent = o.step || '';
+}
+function overviewPanel(){
+  setPanel({zone:'Overview', title:'Six districts of a large organisation\'s data',
+   what:'Data is born in sources, moved by ingestion, refined on the cloud data platform, turned into predictions and answers in the AI layer, and used by people. Governance services run under the whole city.',
+   chips:ZONES.map(z => '<button data-z="' + z.id + '">' + z.n + ' ' + esc(z.name) + '</button>').join(''),
+   step:'Tip: choose a business area above to see where that data lives.'});
+}
+overviewPanel();
+
+const view = $('view'), labelsEl = $('labels');
+if (!window.THREE) { $('load').textContent = 'The 3D library could not load. Please reload the page.'; }
+else {
+$('load').remove();
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 600);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+const LOW = view.clientWidth < 700 || (navigator.hardwareConcurrency || 4) <= 4;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW ? 1.25 : 1.5));
+renderer.shadowMap.enabled = !LOW; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+let ENV = null; if (THREE.RoomEnvironment) { const pm = new THREE.PMREMGenerator(renderer); ENV = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture; scene.environment = ENV; }
+view.insertBefore(renderer.domElement, labelsEl);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.45; controls.minDistance = 8; controls.maxDistance = 170;
+const HOME_T = new THREE.Vector3(-2.5, 0, 2);
+const DIRD = new THREE.Vector3(-0.18, 0.8, 0.58).normalize(), DIRM = new THREE.Vector3(0.62, 0.78, -0.08).normalize();
+const small = () => view.clientWidth < 600;
+const dirNow = () => small() ? DIRM : DIRD;
+const homeDist = () => small() ? 145 : 140;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a847c, 0.5));
+const sun = new THREE.DirectionalLight(0xfff1e0, 1.25); sun.position.set(-30, 60, 35);
+sun.castShadow = !LOW; sun.shadow.mapSize.set(1536, 1536);
+Object.assign(sun.shadow.camera, {left:-70, right:70, top:45, bottom:-45, near:1, far:200}); sun.shadow.bias = -0.0005;
+scene.add(sun);
+const aiLight = new THREE.PointLight(0xd46bb8, 0.8, 30); aiLight.position.set(27.5, 9, 0); scene.add(aiLight);
+
+function canvasTex(w, h, draw){ const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
+const TEX = {
+  win: canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#d4d6d9'; g.fillRect(0, 0, w, h); g.fillStyle = '#5d7184'; g.fillRect(6, 10, 22, 34); g.fillRect(36, 10, 22, 34); g.fillStyle = '#8aa1b5'; g.fillRect(6, 10, 22, 8); g.fillRect(36, 10, 22, 8); }),
+  glass: canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#6f93ad'; g.fillRect(0, 0, w, h); g.fillStyle = '#9fbfd3'; g.fillRect(0, 0, w, 6); g.fillStyle = '#4c6a80'; g.fillRect(30, 0, 3, h); g.fillRect(0, 30, w, 2); }),
+  rack: canvasTex(32, 128, (g, w, h) => { g.fillStyle = '#1d2024'; g.fillRect(0, 0, w, h); for (let y=6;y<h;y+=8){ g.fillStyle = '#2b2f35'; g.fillRect(2, y, w-4, 6); g.fillStyle = Math.random() > 0.25 ? '#34d399' : '#60a5fa'; g.fillRect(4, y+2, 2, 2); g.fillStyle = '#9ca3af'; g.fillRect(9, y+2, 18, 1); } }),
+  gpu: canvasTex(32, 128, (g, w, h) => { g.fillStyle = '#16181c'; g.fillRect(0, 0, w, h); for (let y=4;y<h;y+=12){ g.fillStyle = '#22262c'; g.fillRect(2, y, w-4, 10); g.fillStyle = '#76d672'; g.fillRect(4, y+4, w-8, 2); } }),
+  screen: canvasTex(128, 80, (g, w, h) => { g.fillStyle = '#0f172a'; g.fillRect(0, 0, w, h); const hs = [30,48,38,60,52,66]; hs.forEach((v, i) => { g.fillStyle = i === 5 ? '#ff4a1c' : '#60a5fa'; g.fillRect(10 + i*19, h - 8 - v, 12, v); }); }),
+  winLit: canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd89a'; g.fillRect(6, 10, 22, 34); g.fillStyle = '#9ec5ff'; g.fillRect(36, 10, 22, 34); }),
+  glassLit: canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#0b1a2a'; g.fillRect(0, 0, w, h); g.fillStyle = '#7fb4e6'; g.fillRect(2, 8, 26, 20); g.fillStyle = '#ffd89a'; g.fillRect(36, 36, 24, 20); g.fillStyle = '#000'; g.fillRect(30, 0, 3, h); g.fillRect(0, 30, w, 2); }),
+  road: canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a4d52'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9d9d9'; g.fillRect(30, 4, 4, 24); })
+};
+function tx(base, rx, ry){ const t = base.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return t; }
+
+const M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:0.75, metalness:0.05, envMapIntensity:0.3}, o || {}));
+const STEEL = M(0xb4bac1, {metalness:0.75, roughness:0.32});
+const DARK = M(0x2b2e33, {metalness:0.4, roughness:0.5});
+const CONC = M(0xd2cec6, {roughness:0.95});
+const RACK = M(0xffffff, {map:TEX.rack, emissive:0xffffff, emissiveMap:TEX.rack, emissiveIntensity:0.28, roughness:0.5});
+const GPUM = M(0xffffff, {map:TEX.gpu, emissive:0xffffff, emissiveMap:TEX.gpu, emissiveIntensity:0.5, roughness:0.5});
+function mesh(geo, mat, x, y, z){ const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; return m; }
+const bx = (w, h, d, mat, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y == null ? h/2 : y, z);
+const cy = (r, h, mat, x, y, z, s) => mesh(new THREE.CylinderGeometry(r, r, h, s || 28), mat, x, y == null ? h/2 : y, z);
+const FACADES = [];
+function building(g, w, h, d, x, z, kind, roofC){
+  const side = M(0xffffff, {map:tx(kind === 'glass' ? TEX.glass : TEX.win, Math.max(1, Math.round(w/1.4)), Math.max(1, Math.round(h/1.4))), roughness:kind === 'glass' ? 0.25 : 0.8, metalness:kind === 'glass' ? 0.3 : 0.05});
+  const side2 = M(0xffffff, {map:tx(kind === 'glass' ? TEX.glass : TEX.win, Math.max(1, Math.round(d/1.4)), Math.max(1, Math.round(h/1.4))), roughness:kind === 'glass' ? 0.25 : 0.8, metalness:kind === 'glass' ? 0.3 : 0.05});
+  const roof = M(roofC || 0x8d9096);
+  [[side, w], [side2, d]].forEach(([mt, len]) => { mt.userData.lit = tx(kind === 'glass' ? TEX.glassLit : TEX.winLit, Math.max(1, Math.round(len/1.4)), Math.max(1, Math.round(h/1.4))); FACADES.push(mt); });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side2, side2, roof, roof, side, side]);
+  m.position.set(x || 0, h/2, z || 0); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+}
+function dbTank(g, x, z, r, h, c){ const body = cy(r, h, M(c || 0x5d84b5, {metalness:0.35, roughness:0.4}), x, null, z); g.add(body);
+  for (let i=1;i<=3;i++){ g.add(cy(r + 0.03, 0.06, M(0xe8eaed), x, h * i / 3.3, z)); } g.add(cy(r * 0.97, 0.08, M(0xe8eaed), x, h + 0.04, z)); }
+const blink = [], spin = [], movers = [];
+
+const groundMat = M(0xe9e7e3, {roughness:1});
+const ground = mesh(new THREE.PlaneGeometry(260, 160), groundMat); ground.rotation.x = -Math.PI/2; ground.position.y = -0.02; scene.add(ground);
+
+const roadMat = M(0xffffff, {map:tx(TEX.road, 1, 1), roughness:0.95});
+function road(x1, z1, x2, z2, w){ const horiz = Math.abs(x2 - x1) > Math.abs(z2 - z1); const len = horiz ? Math.abs(x2 - x1) : Math.abs(z2 - z1);
+  const mat = roadMat.clone(); mat.map = tx(TEX.road, horiz ? len / 3 : 1, horiz ? 1 : len / 3); if (horiz) mat.map.rotation = Math.PI/2; mat.map.center.set(0.5, 0.5);
+  const m = mesh(new THREE.PlaneGeometry(horiz ? len : w, horiz ? w : len), mat, (x1 + x2)/2, 0.01, (z1 + z2)/2); m.rotation.x = -Math.PI/2; m.castShadow = false; scene.add(m); }
+road(-56, 11.6, 56, 11.6, 2.4); road(-56, -15.6, 56, -15.6, 2.4);
+[-22, -9.8, 15.7, 39.9].forEach(x => road(x, -16.8, x, 12.8, 2.2));
+
+ZONES.forEach(z => {
+  const curb = M(z.c, {roughness:0.6});
+  const slab = bx(z.w, 0.18, z.d, z.isNew ? M(0x3a3640, {roughness:0.85}) : CONC.clone(), z.x + z.w/2, 0.09, z.z + z.d/2); scene.add(slab);
+  const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(z.w, 0.2, z.d));
+  const edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({color:z.c, transparent:true}));
+  edge.position.copy(slab.position); scene.add(edge);
+  const strip = bx(z.w, 0.22, 0.35, curb, z.x + z.w/2, 0.11, z.z + z.d - 0.18); scene.add(strip);
+  z.slab = slab; z.edge = edge; z.strip = strip;
+  z.center = new THREE.Vector3(z.x + z.w/2, 0, z.z + z.d/2);
+  z.lpos = z.id === 'gov' ? new THREE.Vector3(z.x + 6, 0.5, z.z + z.d/2) : new THREE.Vector3(z.x + z.w/2, 0.4, z.z + z.d + 0.6);
+  if (z.isNew) {
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(z.w + 1.2, z.d + 1.2), new THREE.MeshBasicMaterial({color:z.c, transparent:true, opacity:0.15}));
+    glow.rotation.x = -Math.PI/2; glow.position.set(z.center.x, 0.02, z.center.z); scene.add(glow); z.glow = glow;
+    const grid = new THREE.GridHelper(Math.max(z.w, z.d), 22, 0xb4489a, 0x6d3a63); grid.scale.set(z.w / Math.max(z.w, z.d), 1, z.d / Math.max(z.w, z.d)); grid.position.set(z.center.x, 0.19, z.center.z);
+    grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid); z.grid = grid;
+  }
+});
+
+const bdLines = [];
+BOUNDS.forEach(b => {
+  const pts = [[b.x1,b.z1],[b.x2,b.z1],[b.x2,b.z2],[b.x1,b.z2],[b.x1,b.z1]].map(p => new THREE.Vector3(p[0], 0.25, p[1]));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({color:b.c, dashSize:0.8, gapSize:0.5, transparent:true}));
+  line.computeLineDistances(); scene.add(line); bdLines.push(line);
+  const el = document.createElement('div'); el.className = 'lb bd'; el.textContent = b.t; labelsEl.appendChild(el); b.el = el; b.pos = new THREE.Vector3(b.x1 + 0.4, 0.3, b.z1 + 0.2);
+});
+
+const BUILD = {
+  datacenter(g){ g.add(bx(9.5, 0.15, 6.6, M(0xbfc3c8), 0, 0.075, 0));
+    const wall = M(0xffffff, {map:tx(TEX.win, 6, 2)}); g.add(bx(9.5, 2.6, 0.25, wall, 0, null, -3.2)); g.add(bx(0.25, 2.6, 6.6, wall, -4.75, null, 0));
+    for (let r=0;r<3;r++) for (let i=0;i<8;i++){ g.add(bx(0.85, 2.1, 1, RACK, -3.5 + i*0.95, 1.2, -1.8 + r*1.9)); }
+    for (let i=0;i<3;i++) g.add(bx(0.9, 1.4, 0.9, M(0xe5e7eb), 4.2, null, -1.8 + i*1.9));
+    return 3; },
+  dbcluster(g){ building(g, 3.2, 2.4, 3, -1.6, -0.5, 'win'); dbTank(g, 1.2, -1, 0.75, 2.2); dbTank(g, 1.2, 1, 0.75, 2.2); dbTank(g, -1.6, 2, 0.6, 1.6); return 3.2; },
+  dbsmall(g){ building(g, 2.4, 1.8, 2.4, -0.9, -0.3, 'win'); dbTank(g, 1.1, 0, 0.6, 1.8, 0x7aa0cf); dbTank(g, -0.9, 1.9, 0.5, 1.4, 0x7aa0cf); return 2.6; },
+  vendor(g){ building(g, 2.6, 6.5, 2.6, -2.5, -1.5, 'glass'); building(g, 2.4, 4.6, 2.4, 1.5, -1, 'glass'); building(g, 3.2, 2.6, 2.2, 0, 2.6, 'glass');
+    for (let i=-1;i<=1;i++) g.add(bx(0.7, 0.5, 0.7, M(0x9ca3af), 1.5 + i*0.8, 4.85, -1)); return 7; },
+  office(g){ building(g, 3.4, 7.5, 3.4, 0, 0, 'win'); g.add(bx(1.6, 0.6, 1.6, M(0x9ca3af), 0, 7.8, 0)); for (let i=0;i<3;i++){ const f = bx(0.9, 0.12, 1.2, M(i % 2 ? 0xffffff : 0xf0b429), 2.4, 0.06 + i*0.13, 0.5); f.rotation.y = i*0.15; g.add(f); } return 8.2; },
+  factory(g){ const hall = M(0xc6c2b9); g.add(bx(6, 2.6, 4, hall, 0, null, 0));
+    for (let i=0;i<4;i++){ const s = mesh(new THREE.CylinderGeometry(0.01, 0.9, 1.2, 3), M(0x8d9096), -2.2 + i*1.5, 3.2, 0); s.rotation.z = Math.PI/2; s.rotation.y = Math.PI/2; s.scale.set(1, 1, 3.6); g.add(s); }
+    g.add(cy(0.35, 5, M(0x9a958e), 2.4, null, -1.4));
+    const mast = cy(0.08, 6, STEEL, -3.6, null, 1.2, 8); g.add(mast); const dish = mesh(new THREE.SphereGeometry(0.5, 16, 8, 0, Math.PI*2, 0, Math.PI/2.5), M(0xeeeeee), -3.6, 5.4, 1.5); dish.rotation.x = -1.2; g.add(dish);
+    for (let i=0;i<4;i++){ const led = mesh(new THREE.SphereGeometry(0.1, 8, 6), M(0x14b8a6, {emissive:0x14b8a6, emissiveIntensity:1}), -2.5 + i*1.6, 2.7, 2.05); g.add(led); blink.push({m:led, ph:i}); }
+    return 6.2; },
+  depot(g){ building(g, 4.2, 2, 3, 0, -1.6, 'win', 0x6b5fa8); for (let i=0;i<3;i++) g.add(bx(1.1, 1.3, 0.1, M(0x6b6f76), -1.4 + i*1.4, null, -0.05));
+    g.add(bx(0.6, 0.6, 4.2, M(0x3f3f46), 0, 0.3, 1.9)); g.add(bx(0.75, 0.08, 4.2, DARK, 0, 0.64, 1.9));
+    for (let i=0;i<4;i++){ const c = bx(0.55, 0.45, 0.55, M([0x3b82f6,0x3b82f6,0xf59e0b,0x3b82f6][i]), 0, 0.9, 0); g.add(c); movers.push({m:c, ph:i/4, z0:-0.2, z1:3.9, y:0.9}); }
+    return 2.6; },
+  stream(g){ for (let i=0;i<3;i++){ g.add(bx(0.9, 2.2, 1, RACK, -1.3 + i*1.05, 1.1, -1.8)); }
+    const pipe = cy(0.32, 7, STEEL, 0, 0.9, 1.4); pipe.rotation.z = Math.PI/2; g.add(pipe);
+    for (let i=-3;i<=3;i++){ const fl = mesh(new THREE.TorusGeometry(0.36, 0.06, 8, 24), STEEL, i, 0.9, 1.4); fl.rotation.y = Math.PI/2; g.add(fl); }
+    g.add(bx(0.2, 0.9, 0.2, DARK, -3, null, 1.4)); g.add(bx(0.2, 0.9, 0.2, DARK, 3, null, 1.4));
+    for (let i=0;i<6;i++){ const p = mesh(new THREE.SphereGeometry(0.16, 10, 8), M(0x14b8a6, {emissive:0x14b8a6, emissiveIntensity:1}), 0, 1.45, 1.4); g.add(p); movers.push({m:p, ph:i/6, x0:-3.5, x1:3.5, y:1.45, z:1.4, fast:1}); }
+    return 2.6; },
+  reservoir(g){ const wall = M(0xbdb8ae); g.add(bx(7, 0.9, 0.35, wall, 0, null, -3.3)); g.add(bx(7, 0.9, 0.35, wall, 0, null, 3.3)); g.add(bx(0.35, 0.9, 6.95, wall, -3.33, null, 0)); g.add(bx(0.35, 0.9, 6.95, wall, 3.33, null, 0));
+    const water = mesh(new THREE.BoxGeometry(6.3, 0.6, 6.3), M(0x2f7fa8, {roughness:0.15, metalness:0.2, transparent:true, opacity:0.85}), 0, 0.35, 0); g.add(water);
+    const intake = cy(0.25, 3.2, STEEL, -3.4, 1.1, -1.5); intake.rotation.z = Math.PI/2; g.add(intake);
+    return 1.5; },
+  refinery(g){ const plat = M(0x9ca3af); g.add(bx(7.2, 0.25, 4, plat, 0, 0.12, 0));
+    [[0xa86b3c,'Bronze',2.8],[0xa7adb4,'Silver',3.3],[0xc9a23a,'Gold',3.8]].forEach((s, i) => { const x = -2.4 + i*2.4; g.add(cy(0.95, s[2], STEEL, x, null, -0.2));
+      g.add(cy(0.98, 0.55, M(s[0], {metalness:0.5, roughness:0.35}), x, s[2] - 0.7, -0.2)); g.add(mesh(new THREE.SphereGeometry(0.95, 24, 12, 0, Math.PI*2, 0, Math.PI/2), STEEL, x, s[2], -0.2)); });
+    for (let i=0;i<2;i++){ const p = cy(0.14, 2.4, STEEL, -1.2 + i*2.4, 1.6, -0.2); p.rotation.z = Math.PI/2; g.add(p); }
+    g.add(bx(7, 0.08, 0.9, DARK, 0, 1.2, 1.3)); return 4.8; },
+  warehouse(g){ const wall = M(0xffffff, {map:tx(TEX.win, 4, 2)}); g.add(bx(6.4, 3, 0.25, wall, 0, null, -2.4)); g.add(bx(0.25, 3, 4.8, wall, -3.2, null, 0)); g.add(bx(0.25, 3, 4.8, wall, 3.2, null, 0));
+    for (let i=0;i<4;i++){ const r = mesh(new THREE.BoxGeometry(1.6, 0.6, 4.8), M(0x8d9096), -2.4 + i*1.6, 3.2, 0); r.rotation.z = 0.35; g.add(r); }
+    const cols = [0x1f8a70, 0x2fa98a, 0x177a63, 0x5bbf9f];
+    for (let s=0;s<4;s++) for (let k=0;k<6;k++){ const h = 0.5 + ((s*5 + k*3) % 6) * 0.3; g.add(bx(0.22, h, 0.22, M(cols[s]), -2.4 + s*1.6 + (k%3)*0.32 - 0.32, null, -1 + Math.floor(k/3)*1.4)); }
+    return 4; },
+  plant(g){ building(g, 5, 2.6, 3.6, 0, 0, 'win', 0x9ca3af);
+    for (let i=0;i<3;i++){ const x = -1.6 + i*1.6; g.add(cy(0.6, 0.35, M(0x6b7280), x, 2.78, 0)); const fan = mesh(new THREE.BoxGeometry(1, 0.04, 0.15), DARK, x, 3, 0); g.add(fan); spin.push({m:fan, ax:'y', s:6}); }
+    for (let i=0;i<3;i++) for (let j=0;j<2;j++){ const l = mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), M(0x2fd3a8, {emissive:0x2fd3a8, emissiveIntensity:1}), -1.5 + i*1.5, 0.8 + j*0.8, 1.82); g.add(l); blink.push({m:l, ph:i + j*2}); }
+    return 3.4; },
+  semtower(g){ building(g, 2, 6, 2, -1.4, 0, 'win'); const scr = mesh(new THREE.BoxGeometry(3.4, 2.1, 0.12), M(0xffffff, {map:TEX.screen, emissive:0xffffff, emissiveMap:TEX.screen, emissiveIntensity:0.7}), 1.4, 2.4, 0.4); g.add(scr);
+    g.add(cy(0.08, 1.4, DARK, 1.4, null, 0.4, 8)); return 6.4; },
+  embedplant(g){ building(g, 3.6, 2.2, 3, -0.6, 0, 'glass', 0x5b3a59);
+    for (let i=0;i<3;i++){ const ch = mesh(new THREE.CylinderGeometry(0.45, 0.2, 1, 4), M(0xf59e0b, {metalness:0.3}), -2.8, 1.9 + i*0.05, -1 + i); g.add(ch); }
+    const out = cy(0.2, 2, M(0xd946ef, {emissive:0xd946ef, emissiveIntensity:0.4}), 2, 1, 0); out.rotation.z = Math.PI/2; g.add(out);
+    for (let i=0;i<4;i++){ const p = mesh(new THREE.SphereGeometry(0.12, 8, 6), M(0xd946ef, {emissive:0xd946ef, emissiveIntensity:1}), 0, 1, 0); g.add(p); movers.push({m:p, ph:i/4, x0:1.1, x1:3, y:1, z:0, fast:1}); }
+    return 2.9; },
+  silo(g){ g.add(cy(1.6, 0.4, DARK, 0, null, 0)); const glass = cy(1.45, 5, M(0xc9d8e3, {transparent:true, opacity:0.28, roughness:0.05, metalness:0.1}), 0, 2.9, 0); glass.castShadow = false; g.add(glass);
+    g.add(mesh(new THREE.SphereGeometry(1.45, 24, 12, 0, Math.PI*2, 0, Math.PI/2), STEEL, 0, 5.4, 0)); for (let i=0;i<4;i++) g.add(cy(0.06, 5, STEEL, Math.cos(i*Math.PI/2)*1.47, 2.9, Math.sin(i*Math.PI/2)*1.47, 6));
+    const inner = new THREE.Group(); inner.position.y = 2.9;
+    const pos = [], col = [], cc = new THREE.Color();
+    [[0.5,1.2,0.3,0xd946ef],[-0.5,-0.3,-0.4,0xf59e0b],[0.3,-1.4,0.5,0x60a5fa],[-0.4,1.6,-0.2,0xff4a1c]].forEach(c => { cc.set(c[3]); for (let i=0;i<40;i++){ pos.push(c[0] + (Math.random()-0.5)*0.8, c[1] + (Math.random()-0.5)*0.8, c[2] + (Math.random()-0.5)*0.8); col.push(cc.r, cc.g, cc.b); } });
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    inner.add(new THREE.Points(pg, new THREE.PointsMaterial({size:0.16, vertexColors:true})));
+    g.add(inner); spin.push({m:inner, ax:'y', s:0.25}); return 6.2; },
+  router(g){ building(g, 3, 2.4, 3, 0, 0, 'glass', 0x5b3a59);
+    for (let i=0;i<3;i++){ const ant = cy(0.05, 1.6, STEEL, -0.9 + i*0.9, 3.2, 0, 6); g.add(ant); const tip = mesh(new THREE.SphereGeometry(0.1, 8, 6), M(0xd946ef, {emissive:0xd946ef, emissiveIntensity:1}), -0.9 + i*0.9, 4.05, 0); g.add(tip); blink.push({m:tip, ph:i}); }
+    return 4.3; },
+  containers(g){ const cols = [0x8e5a86, 0x6b7280, 0xa66c9a, 0x556070, 0x8e5a86, 0x6b7280];
+    for (let i=0;i<6;i++){ const x = -1.3 + (i%3)*1.3, y = i < 3 ? 0.55 : 1.65; const c = bx(1.2, 1.05, 2.8, M(cols[i], {roughness:0.6, metalness:0.3}), x, y, 0); g.add(c);
+      for (let k=-2;k<=2;k++) g.add(bx(1.22, 1.07, 0.05, M(0x000000, {transparent:true, opacity:0.12}), x, y, k*0.55)); }
+    return 2.6; },
+  modelhub(g){ g.add(bx(4.4, 0.4, 4.4, DARK, 0, 0.2, 0));
+    const tower = mesh(new THREE.BoxGeometry(3.4, 8, 3.4), M(0xe8d5e4, {transparent:true, opacity:0.32, roughness:0.05, metalness:0.2}), 0, 4.4, 0); tower.castShadow = false; g.add(tower);
+    const fr = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(3.4, 8, 3.4)), new THREE.LineBasicMaterial({color:0x8a3c78})); fr.position.y = 4.4; g.add(fr);
+    for (let i=1;i<8;i++){ const fl = bx(3.3, 0.06, 3.3, M(0x6d3a63, {transparent:true, opacity:0.35}), 0, 0.4 + i, 0); fl.castShadow = false; g.add(fl); }
+    const core = mesh(new THREE.IcosahedronGeometry(1.1, 1), M(0xb4489a, {flatShading:true, emissive:0x7a1f68, emissiveIntensity:0.8, metalness:0.3, roughness:0.3}), 0, 4.6, 0); g.add(core); spin.push({m:core, ax:'y', s:0.4});
+    const wf = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.4, 1)), new THREE.LineBasicMaterial({color:0xff4a1c})); wf.position.y = 4.6; g.add(wf); spin.push({m:wf, ax:'y', s:-0.25});
+    return 8.8; },
+  opscenter(g){ building(g, 3.8, 3, 3, 0, 0, 'glass', 0x5b3a59);
+    [[-1,0],[1,0]].forEach((p, i) => { const d = mesh(new THREE.SphereGeometry(0.6, 16, 8, 0, Math.PI*2, 0, Math.PI/2.4), M(0xf1f1f1, {side:THREE.DoubleSide}), p[0], 3.6, p[1]); d.rotation.x = -0.9; g.add(d); g.add(cy(0.07, 0.6, STEEL, p[0], 3.25, p[1], 6)); spin.push({m:d, ax:'z', s:0.3 * (i ? 1 : -1)}); });
+    return 4.3; },
+  gpuhall(g){ g.add(bx(6, 0.15, 4.4, M(0xbfc3c8), 0, 0.075, 0)); const wall = M(0x5b3a59); g.add(bx(6, 2.4, 0.2, wall, 0, null, -2.1));
+    for (let r=0;r<2;r++) for (let i=0;i<6;i++){ g.add(bx(0.85, 2.1, 1, GPUM, -2.3 + i*0.93, 1.2, -1 + r*1.9)); }
+    [0x3b82f6, 0xef4444].forEach((c, k) => { const p = cy(0.09, 5.8, M(c, {metalness:0.4}), 0, 2.45 + k*0.22, -1 + k*0.2); p.rotation.z = Math.PI/2; g.add(p); });
+    return 3; },
+  archive(g){ building(g, 4.2, 3, 3, 0, -0.4, 'win', 0x5b3a59); for (let i=0;i<4;i++){ g.add(bx(0.75, 1.6, 0.1, M([0xb4489a,0xd946ef,0x8e5a86,0xff4a1c][i]), -1.35 + i*0.9, null, 1.25)); }
+    return 3.4; },
+  gate(g){ g.add(bx(1.1, 2, 1.1, M(0xf1f1f1), -1.4, null, -1.7)); g.add(bx(1.3, 0.2, 1.3, M(0xff4a1c), -1.4, 2.1, -1.7));
+    const arch = M(0xb4489a, {metalness:0.4}); g.add(bx(0.25, 3.2, 0.25, arch, 0, null, -1.3)); g.add(bx(0.25, 3.2, 0.25, arch, 0, null, 1.3)); g.add(bx(0.3, 0.3, 2.85, arch, 0, 3.2, 0));
+    const pivot = new THREE.Group(); pivot.position.set(0.6, 1, -1.3); const boom = bx(0.12, 0.12, 2.6, M(0xffffff), 0, 0, 1.3); pivot.add(boom);
+    for (let k=0;k<3;k++) pivot.add(bx(0.13, 0.13, 0.3, M(0xef4444), 0, 0, 0.4 + k*0.8)); g.add(pivot); spin.push({m:pivot, boom:true});
+    return 3.5; },
+  hq(g){ building(g, 3.6, 10, 3.6, 0, 0, 'glass'); const scr = mesh(new THREE.BoxGeometry(2.8, 1.8, 0.1), M(0xffffff, {map:TEX.screen, emissive:0xffffff, emissiveMap:TEX.screen, emissiveIntensity:0.7}), 0, 3, 1.86); g.add(scr); return 10.4; },
+  block(g){ building(g, 3.6, 4.5, 3, 0, 0, 'win'); return 4.9; },
+  lab(g){ building(g, 3.4, 3.4, 3, 0, 0, 'glass'); g.add(cy(0.8, 0.6, M(0xffffff), 0, 3.7, 0)); return 4.3; },
+  resid(g){ [[-2,-1],[0,-1.4],[2,-1],[-1,1.4],[1.2,1.5]].forEach((p, i) => { const h = 1.6 + (i%2)*0.6; g.add(bx(1.5, h, 1.5, M([0xe7dfd3,0xd9cfc2,0xece6dc][i%3]), p[0], null, p[1]));
+      const rf = mesh(new THREE.ConeGeometry(1.15, 0.8, 4), M(0x9a5a48), p[0], h + 0.4, p[1]); rf.rotation.y = Math.PI/4; g.add(rf); });
+    g.add(cy(0.08, 5, STEEL, 3.2, null, 0.4, 8)); for (let i=0;i<3;i++) g.add(bx(0.18, 0.7, 0.1, M(0xeeeeee), 3.2 + Math.cos(i*2.1)*0.2, 4.4, 0.4 + Math.sin(i*2.1)*0.2));
+    return 5.2; },
+  cityhall(g){ g.add(bx(6, 0.4, 3.6, CONC, 0, 0.2, 0)); g.add(bx(5.4, 2.6, 3, M(0xe5e1d8), 0, 1.7, -0.2));
+    for (let i=0;i<6;i++) g.add(cy(0.16, 2.6, M(0xf3f1ec), -2.2 + i*0.88, 1.7, 1.45, 12));
+    const ped = mesh(new THREE.CylinderGeometry(0.01, 1, 5.6, 3), M(0xd8d3c8), 0, 3.4, 1.1); ped.rotation.z = Math.PI/2; ped.rotation.y = Math.PI/2; ped.scale.set(1, 1, 0.7); g.add(ped);
+    return 4.4; },
+  soc(g){ building(g, 4.4, 3, 3, 0, 0, 'win', 0x2b2b2e); g.add(bx(1.4, 0.8, 1.4, M(0xff4a1c), 0, 3.4, 0)); return 4.2; },
+  mdm(g){ building(g, 3.2, 3.4, 2.8, 0, -0.3, 'win', 0x8d9096); const vault = cy(0.9, 0.5, M(0xc9a23a, {metalness:0.6, roughness:0.3}), 0, 3.65, -0.3); g.add(vault);
+    for (let i=0;i<3;i++) g.add(bx(0.7, 0.9, 0.08, M([0xc9a23a,0xffffff,0xc9a23a][i]), -0.9 + i*0.9, null, 1.2)); return 4.1; },
+  bwhouse(g){ building(g, 3.6, 2.6, 3, 0, -0.4, 'win', 0x8d9096); dbTank(g, 2.3, 0.4, 0.55, 1.7, 0x2f5f99); const cube = bx(1.1, 1.1, 1.1, M(0x2f5f99, {metalness:0.3, roughness:0.4}), -0.8, 3.15, -0.4); g.add(cube); return 3.8; },
+  historian(g){ building(g, 3.4, 2.2, 2.6, 0, 0, 'win', 0x64748b); for (let i=0;i<3;i++){ const d = cy(0.75, 0.22, M(0x64748b, {metalness:0.5, roughness:0.35}), -1 + i*1, 2.35 + i*0.0, 0); g.add(d); }
+    const tl = M(0x14b8a6, {emissive:0x14b8a6, emissiveIntensity:1}); const pts = [-1.4,-0.9,-0.4,0.1,0.6,1.1,1.5]; pts.forEach((x, i) => { const b = bx(0.22, 0.25 + ((i * 3) % 5) * 0.12, 0.05, tl, x, 0.9, 1.33); g.add(b); }); return 2.6; },
+  ipaas(g){ building(g, 3, 2, 2.6, 0, 0, 'glass', 0x4c3a85); const hub = mesh(new THREE.TorusGeometry(0.9, 0.12, 10, 36), M(0x9b7bea, {metalness:0.5, roughness:0.3}), 0, 2.8, 0); hub.rotation.x = Math.PI/2; g.add(hub);
+    for (let i=0;i<6;i++){ const a = i/6*Math.PI*2; const sp = cy(0.06, 0.9, STEEL, Math.cos(a)*0.45, 2.8, Math.sin(a)*0.45, 6); sp.rotation.z = Math.PI/2; sp.rotation.y = -a; g.add(sp); } g.add(cy(0.25, 0.6, M(0xff4a1c), 0, 2.8, 0)); return 3.3; },
+  qa(g){ building(g, 4, 2.6, 3, 0, 0, 'win', 0x2b2b2e); const scr = mesh(new THREE.BoxGeometry(2.6, 1.3, 0.1), M(0xffffff, {map:TEX.screen, emissive:0xffffff, emissiveMap:TEX.screen, emissiveIntensity:0.6}), 0, 1.4, 1.56); g.add(scr); return 3; }
+};
+
+const pick = [];
+labelsEl.innerHTML = '';
+function register(id, g){ g.traverse(o => { if (o.isMesh) { o.userData.id = id; pick.push(o); } }); }
+
+const LOCS = {onprem:'On-premises', saas:'SaaS vendor', edge:'Edge / OT', cloud:'Cloud region', users:'User devices', all:'All locations'};
+const LBL = [];
+function mkLabel(html, cls, zc, pos, prio, opt){
+  const el = document.createElement('div'); el.className = 'lb ' + (cls || ''); if (zc) el.style.setProperty('--zc', zc);
+  el.innerHTML = html; el.style.display = 'none'; labelsEl.appendChild(el);
+  const L = Object.assign({el, pos, prio, w:0, h:0, on:false, want:false}, opt || {}); LBL.push(L); return L;
+}
+
+const shTex = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w/2, h/2, 8, w/2, h/2, w/2); r.addColorStop(0, 'rgba(0,0,0,0.55)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
+shTex.wrapS = shTex.wrapT = THREE.ClampToEdgeWrapping;
+const shMat = new THREE.MeshBasicMaterial({map:shTex, transparent:true, depthWrite:false, opacity:0.55});
+function contact(bb, y){ const m = new THREE.Mesh(new THREE.PlaneGeometry(bb.max.x - bb.min.x + 3, bb.max.z - bb.min.z + 3), shMat); m.rotation.x = -Math.PI/2; m.position.set((bb.min.x + bb.max.x)/2, y || 0.19, (bb.min.z + bb.max.z)/2); m.renderOrder = 1; scene.add(m); return m; }
+
+N.forEach(n => {
+  const g = new THREE.Group(); g.position.set(n.p[0], 0.18, n.p[1]);
+  n.h = BUILD[n.k](g) + 0.18;
+  scene.add(g); n.g = g; n.scale = 1; n.target = 1; n.extra = []; register(n.id, g); byId[n.id] = n;
+  const bb = new THREE.Box3().setFromObject(g); n.bb = bb;
+  n.shadow = contact(bb);
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(bb.max.x - bb.min.x + 1.2, bb.max.z - bb.min.z + 1.2), new THREE.MeshBasicMaterial({color:0xff4a1c, transparent:true, opacity:0.32, depthWrite:false}));
+  pad.rotation.x = -Math.PI/2; pad.position.set((bb.min.x + bb.max.x)/2, 0.205, (bb.min.z + bb.max.z)/2); pad.visible = false; scene.add(pad); n.pad = pad;
+  n.L = mkLabel('<b>' + esc(n.t) + '</b><small>' + esc(LOCS[n.loc] + ' · ' + TEAM[n.team]) + '</small>', '', ZB[n.z].css, new THREE.Vector3(n.p[0], n.h + 0.5, n.p[1]), 40, {n});
+});
+function extraFor(id, build){ const n = byId[id]; const g = new THREE.Group(); build(g); scene.add(g); register(id, g); n.extra.push(g); return g; }
+[-22, -9.8, 15.7, 39.9].forEach(x => extraFor('access', g => { g.position.set(x, 0, 11.6); g.add(bx(0.7, 1.2, 0.7, M(0xf1f1f1), 1.4, null, 0.9)); const pv = new THREE.Group(); pv.position.set(1.05, 0.8, 0.9); pv.add(bx(0.1, 0.1, 2.1, M(0xffffff), 0, 0, -1.05)); pv.add(bx(0.11, 0.11, 0.3, M(0xef4444), 0, 0, -0.6)); pv.add(bx(0.11, 0.11, 0.3, M(0xef4444), 0, 0, -1.5)); g.add(pv); spin.push({m:pv, boom:true, rev:true}); }));
+extraFor('dq', g => { g.position.set(-7.6, 0.18, -6.5); g.add(bx(1, 1.6, 1, M(0xf1f1f1), 0, null, 0)); g.add(bx(1.2, 0.15, 1.2, M(0x22c55e), 0, 1.65, 0)); });
+extraFor('dq', g => { g.position.set(-0.5, 0.18, -10.6); g.add(bx(1, 1.6, 1, M(0xf1f1f1), 0, null, 0)); g.add(bx(1.2, 0.15, 1.2, M(0x22c55e), 0, 1.65, 0)); });
+movers.forEach(m => m.m.castShadow = false);
+spin.forEach(s => s.m.traverse(o => o.castShadow = false));
+
+ZONES.forEach(z => {
+  const sx = z.id === 'gov' ? z.x + 9 : z.x + z.w/2, sz = z.z + 0.7;
+  scene.add(cy(0.09, 4.6, STEEL, sx, null, sz, 8));
+  z.L = mkLabel(esc(z.n + ' · ' + z.name + (z.isNew ? ' (new)' : '')), 'sign', z.css, new THREE.Vector3(sx, 4.8, sz), 90, {zone:z});
+  const t = 0.28, h = 0.5, wm = M(z.c, {roughness:0.45, metalness:0.1, emissive:z.isNew ? z.c : 0x000000, emissiveIntensity:0.35});
+  [[z.w, t, z.x + z.w/2, z.z], [z.w, t, z.x + z.w/2, z.z + z.d], [t, z.d, z.x, z.z + z.d/2], [t, z.d, z.x + z.w, z.z + z.d/2]].forEach(e => scene.add(bx(e[0], h, e[1], wm, e[2], 0.18 + h/2, e[3])));
+  const dimP = new THREE.Mesh(new THREE.PlaneGeometry(z.w, z.d), new THREE.MeshBasicMaterial({color:0x0b0b0c, transparent:true, opacity:0, depthWrite:false}));
+  dimP.rotation.x = -Math.PI/2; dimP.position.set(z.center.x, 0.215, z.center.z); scene.add(dimP); z.dimP = dimP; z.dimT = 0;
+});
+BOUNDS.forEach(b => { b.L = mkLabel(esc(b.t), 'bd', null, new THREE.Vector3(b.x1 + 0.3, 0.4, b.z1 + 0.25), 30, {bd:b}); });
+
+const ring = mesh(new THREE.TorusGeometry(3, 0.1, 8, 64), new THREE.MeshBasicMaterial({color:0xff4a1c})); ring.rotation.x = Math.PI/2; ring.visible = false; ring.castShadow = false; scene.add(ring);
+
+const TP = [[-24.4,-1.2],[-53,11],[-35,10.2],[-19,10.4],[-13.3,10.6],[12.8,-0.5],[-7.3,9.2],[42,8.8],[52.3,8.8],[52.5,-10.8],[41.6,-10.8],[-3,16.5],[24,16.5],[40,16.5],[-30,16.5]];
+const trunkG = new THREE.CylinderGeometry(0.12, 0.17, 1, 6); trunkG.translate(0, 0.5, 0);
+const crownG = new THREE.IcosahedronGeometry(1, 1);
+const trunks = new THREE.InstancedMesh(trunkG, M(0x6b4f3a), TP.length), crowns = new THREE.InstancedMesh(crownG, M(0xffffff, {flatShading:true, roughness:0.9}), TP.length);
+const dm = new THREE.Object3D(), tc = new THREE.Color();
+TP.forEach((p, i) => { const s = 0.75 + ((i * 37) % 10) / 25;
+  dm.position.set(p[0], 0.18, p[1]); dm.rotation.set(0, i, 0); dm.scale.set(s, 1.3 * s, s); dm.updateMatrix(); trunks.setMatrixAt(i, dm.matrix);
+  dm.position.set(p[0], 0.18 + 1.3 * s + 0.7 * s, p[1]); dm.scale.set(1.05 * s, 1.25 * s, 1.05 * s); dm.updateMatrix(); crowns.setMatrixAt(i, dm.matrix);
+  crowns.setColorAt(i, tc.set([0x5f8f4a, 0x4e7d3c, 0x6a9450][i % 3])); });
+trunks.castShadow = crowns.castShadow = true; scene.add(trunks); scene.add(crowns);
+
+const skin = [0xe0b48f, 0xc68a62, 0x8d5a3b, 0xf1c7a3];
+ROLES.forEach((r, ri) => {
+  const g = new THREE.Group(); g.position.set(r.p[0], 0.18, r.p[1]);
+  const shirt = M(new THREE.Color(r.c), {roughness:0.6}), pants = M(0x2b2e33), base = M(new THREE.Color(r.c), {roughness:0.5, transparent:true, opacity:0.35});
+  const disc = cy(1.35, 0.06, base, 0, 0.03, 0, 32); disc.castShadow = false; g.add(disc);
+  [[-0.55,0.1],[0.5,-0.2],[0.05,0.55]].forEach((q, k) => {
+    const legs = bx(0.36, 0.7, 0.22, pants, q[0], 0.35, q[1]); g.add(legs);
+    const body = mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.75, 12), shirt, q[0], 1.08, q[1]); g.add(body);
+    const head = mesh(new THREE.SphereGeometry(0.19, 16, 12), M(skin[(ri + k) % 4], {roughness:0.7}), q[0], 1.66, q[1]); g.add(head);
+    if (k === 0) { const lap = bx(0.45, 0.04, 0.3, DARK, q[0] + 0.25, 1.05, q[1] + 0.22); lap.rotation.x = -0.2; g.add(lap); }
+  });
+  scene.add(g); register(r.id, g); r.g = g;
+  r.L = mkLabel('<i></i>' + esc(r.t), 'role', r.c, new THREE.Vector3(r.p[0], 2.3, r.p[1]), 45, {role:r});
+  byId[r.id] = r;
+});
+
+const flows = [];
+const PER = 3;
+const pInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial(), EDGES.length * PER);
+const arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(0.3, 0.8, 10), new THREE.MeshBasicMaterial(), EDGES.length);
+const NB = {}; N.forEach(n => NB[n.id] = {in:[], out:[]}); EDGES.forEach(e => { NB[e[1]].in.push(e); NB[e[0]].out.push(e); });
+EDGES.forEach(([a, b, ty, alt], i) => {
+  const A = byId[a], B = byId[b];
+  const off = alt ? 0.9 : 0;
+  const p0 = new THREE.Vector3(A.p[0], Math.min(A.h, 3) * 0.7, A.p[1] + off);
+  const p2 = new THREE.Vector3(B.p[0], Math.min(B.h, 3) * 0.7, B.p[1] + off);
+  const mid = p0.clone().lerp(p2, 0.5); mid.y = Math.max(p0.y, p2.y) + 2.3 + p0.distanceTo(p2) * 0.1 + (alt ? 1.2 : 0);
+  const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
+  const col = new THREE.Color(TYPES[ty][1]);
+  const tm = new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:0.35, depthWrite:false});
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, 0.045, 5, false), tm); scene.add(tube);
+  for (let k=0;k<PER;k++) pInst.setColorAt(i * PER + k, col);
+  const key = a + '>' + b + (alt ? '*' : '');
+  const L = mkLabel('<i></i>' + esc(ELBL[key] || ''), 'edge', TYPES[ty][1], curve.getPoint(0.5).add(new THREE.Vector3(0, 0.3, 0)), 50);
+  const ap = curve.getPoint(0.66), at = curve.getTangent(0.66);
+  dm.position.copy(ap); dm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), at.normalize()); dm.scale.set(1, 1, 1); dm.updateMatrix(); arrows.setMatrixAt(i, dm.matrix); arrows.setColorAt(i, col);
+  flows.push({curve, tm, tube, L, sp:0.14 + (i%4)*0.025, a, b, ty, key, za:A.z, zb:B.z, off:Math.random(), pv:true, sh:true, mat:dm.matrix.clone()});
+});
+scene.add(pInst); scene.add(arrows);
+
+let dark = false, night = true;
+const hemi = scene.children.find(o => o.isHemisphereLight);
+function theme(){
+  const ds = document.documentElement.dataset.theme;
+  dark = ds ? ds === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  const g = night ? 0x0f1216 : (dark ? 0x221e1b : 0xe7e5e1);
+  groundMat.color.set(night ? 0x06080b : g); scene.background = new THREE.Color(g);
+  scene.fog = new THREE.Fog(g, 230, 420);
+  ZONES.forEach(z => { if (!z.isNew) z.slab.material.color.set(night ? 0x1a1e25 : 0xd2cec6); });
+  FACADES.forEach(m => { m.emissiveMap = night ? m.userData.lit : null; m.emissive.set(night ? 0xffffff : 0x000000); m.emissiveIntensity = night ? 0.9 : 0; m.needsUpdate = true; });
+  if (hemi) { hemi.intensity = night ? 0.38 : 0.5; hemi.color.set(night ? 0x9fb4d8 : 0xffffff); }
+  sun.intensity = night ? 0.5 : 1.25; sun.color.set(night ? 0xbcd0ff : 0xfff1e0);
+  renderer.toneMappingExposure = night ? 1.05 : 0.92; scene.environment = night ? null : ENV;
+  shMat.opacity = night ? 0.8 : 0.55;
+  bdLines.forEach((l, i) => l.material.color.set(night ? 0x9aa6b8 : BOUNDS[i].c));
+  document.getElementById('view').classList.toggle('night', night);
+  renderer.shadowMap.needsUpdate = true;
+}
+theme();
+new MutationObserver(theme).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+
+let zoneF = null, sel = null, selRole = null, filt = null, era = 'after', fly = null, touring = null, shifting = null, showRoles = true;
+const visible = n => era === 'after' || n.era !== 'ai';
+const shownNow = n => era === 'shift' ? (n.era !== 'ai' || n.shown) : visible(n);
+function matchF(n){
+  if (!filt) return true;
+  if (filt.cat === 'dom') return n.dom.includes(filt.val);
+  if (filt.cat === 'team') return n.team === filt.val;
+  if (filt.cat === 'loc') return n.loc === filt.val || n.loc === 'all';
+  if (filt.cat === 'type') return flows.some(f => f.ty === filt.val && (f.a === n.id || f.b === n.id));
+  return true;
+}
+function apply(){
+  const rw = selRole ? byId[selRole].works : null;
+  N.forEach(n => { n.target = shownNow(n) ? 1 : 0;
+    n.fm = !!filt && matchF(n);
+    n.nb = (!!sel && n.id !== sel && (NB[sel].in.some(e => e[0] === n.id) || NB[sel].out.some(e => e[1] === n.id))) || (!!rw && rw.includes(n.id));
+    n.pad.visible = (n.fm || n.nb) && n.target > 0;
+    n.pad.material.color.set(n.nb ? 0x2563eb : 0xff4a1c);
+    n.L.el.classList.toggle('sel', n.id === sel); });
+  const zs = new Set(); if (sel) zs.add(byId[sel].z); N.forEach(n => { if (n.nb) zs.add(n.z); });
+  if (filt && !sel && !selRole) N.forEach(n => { if (n.fm && n.target > 0) zs.add(n.z); });
+  if (selRole) zs.add('gov');
+  ZONES.forEach(z => { const focus = (sel || selRole || (filt && !zoneF)) ? zs.has(z.id) : (!zoneF || z.id === zoneF); z.edge.material.opacity = focus ? 1 : 0.3; z.dimT = focus ? 0 : 0.38; });
+  flows.forEach(f => { const A = byId[f.a], B = byId[f.b];
+    f.sh = shownNow(A) && shownNow(B);
+    let rel = true;
+    if (zoneF) rel = f.za === zoneF || f.zb === zoneF;
+    if (filt) rel = rel && (filt.cat === 'type' ? f.ty === filt.val : (matchF(A) && matchF(B)));
+    const hot = (!!sel && (f.a === sel || f.b === sel)) || (!!rw && rw.includes(f.a) && rw.includes(f.b));
+    if (sel || selRole) rel = false;
+    f.hot = hot; f.tube.visible = f.sh; f.pv = f.sh && (rel || hot);
+    f.tm.opacity = hot ? 0.9 : (rel ? 0.4 : 0.06); });
+  ROLES.forEach(r => { r.g.visible = showRoles; });
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String((b.dataset.z || null) === zoneF && !sel && !selRole)));
+  $('m-before').setAttribute('aria-pressed', String(era === 'before')); $('m-after').setAttribute('aria-pressed', String(era === 'after'));
+}
+
+function flyTo(t, dist){ fly = {from:camera.position.clone(), ft:controls.target.clone(), to:t.clone().add(dirNow().clone().multiplyScalar(dist)), tt:t.clone(), k:0}; }
+function zoneView(id){ const z = ZB[id]; const span = Math.max(z.w, z.d * 1.25); flyTo(z.center.clone().add(new THREE.Vector3(0, 0, id === 'gov' ? -3 : 0)), (small() ? 2.1 : 1.45) * span + (id === 'gov' ? -45 : 0)); }
+function fitTo(list, extra){
+  const b = new THREE.Box3(); list.forEach(m => b.union(m.bb)); (extra || []).forEach(p => b.expandByPoint(p));
+  if (b.isEmpty()) return;
+  const c = b.getCenter(new THREE.Vector3()); c.y = 1;
+  const span = Math.max(b.max.x - b.min.x, (b.max.z - b.min.z) * 1.35, 10);
+  flyTo(c, span * (small() ? 2.2 : 1.5) + 16);
+}
+
+function layerPanel(z){
+  const roles = ROLES.filter(r => r.works.some(id => byId[id].z === z.id));
+  setPanel({ai:z.isNew, zone:'District ' + z.n + ' of 6' + (z.isNew ? ' · the new layer' : ''), title:z.name, what:z.what,
+    rows:[['Why it exists', z.why], ['What AI changed', z.ai], ['Who works here', roles.map(r => r.t).join(', ')]],
+    chips:N.filter(n => n.z === z.id && visible(n)).map(n => '<button data-n="' + n.id + '">' + esc(n.t) + '</button>').join(''),
+    step:'Tap a building to see what it is connected to.'});
+}
+function clearSel(){ sel = null; selRole = null; ring.visible = false; }
+function showLayer(id){
+  clearSel(); zoneF = id || null; apply();
+  if (!id) { filt ? filterPanel() : overviewPanel(); flyTo(HOME_T, homeDist()); return; }
+  layerPanel(ZB[id]); zoneView(id);
+}
+function ringAt(bb){ ring.visible = true; ring.position.set((bb.min.x + bb.max.x)/2, 0.3, (bb.min.z + bb.max.z)/2); ring.scale.setScalar(Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 4.8 + 0.25); ring.userData.base = ring.scale.x; }
+function select(id){
+  if (id.startsWith('r-')) { selectRole(id); return; }
+  const n = byId[id]; if (!n || !visible(n)) return;
+  clearSel(); sel = id; zoneF = null; apply();
+  const z = ZB[n.z], list = N.filter(m => m.z === n.z && visible(m));
+  const li = (e, other) => { const o = byId[other]; if (!visible(o)) return ''; return '<li style="--c:' + TYPES[e[2]][1] + '"><i></i><div><b>' + esc(o.t) + '</b> <span>· ' + esc(ELBL[e[0] + '>' + e[1] + (e[3] ? '*' : '')] || '') + '</span></div></li>'; };
+  const ins = NB[id].in.map(e => li(e, e[0])).join(''), outs = NB[id].out.map(e => li(e, e[1])).join('');
+  const roles = ROLES.filter(r => r.works.includes(id)).map(r => r.t).join(', ');
+  const conn = (ins ? '<dt style="font-size:13px;font-weight:600;color:var(--mute);margin-top:12px">Receives data from</dt><ol class="path">' + ins + '</ol>' : '') + (outs ? '<dt style="font-size:13px;font-weight:600;color:var(--mute);margin-top:12px">Sends data to</dt><ol class="path">' + outs + '</ol>' : '');
+  setPanel({ai:z.isNew, zone:'District ' + z.n + ' · ' + z.name, title:n.t, what:n.what, extra:conn,
+    rows:[['How the data is stored', n.stored], ['Where the servers are', n.where], ['Responsible team', TEAM[n.team]], ['People who work on it', roles || 'See the responsible team'], ['Business areas', n.dom.map(d => DOM[d][0]).join(', ')], ['Typical tools', n.tools], ['Who uses it', n.who]],
+    chips:'<button data-z="' + z.id + '">Back to ' + esc(z.name) + '</button>',
+    step:'Building ' + (list.indexOf(n) + 1) + ' of ' + list.length + ' in this district'});
+  ringAt(n.bb);
+  fitTo([n].concat(N.filter(m => m.nb && visible(m))));
+}
+function selectRole(id){
+  const r = byId[id]; clearSel(); selRole = id; zoneF = null; apply();
+  setPanel({zone:'People and roles', title:r.t, what:r.what,
+    rows:[['What they do', r.does], ['Typical tools', r.tools]],
+    extra:'<dt style="font-size:13px;font-weight:600;color:var(--mute);margin-top:12px">Where they work</dt><ol class="path">' + r.works.map(w => { const n = byId[w]; return '<li style="--c:' + ZB[n.z].css + '"><i></i><div><b>' + esc(n.t) + '</b> <span>· ' + esc(ZB[n.z].name) + '</span></div></li>'; }).join('') + '</ol>',
+    chips:ROLES.filter(x => x.id !== id).map(x => '<button data-n="' + x.id + '">' + esc(x.t) + '</button>').join(''),
+    step:'Blue patches mark the buildings this role works on.'});
+  const bb = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(r.p[0], 1, r.p[1]), new THREE.Vector3(2.8, 2, 2.8)); ringAt(bb);
+  fitTo(r.works.map(w => byId[w]), [new THREE.Vector3(r.p[0], 0, r.p[1])]);
+}
+
+function filterPanel(){
+  if (!filt) { overviewPanel(); return; }
+  const hits = N.filter(n => visible(n) && matchF(n));
+  let title = '', what = '', extraRows = [];
+  if (filt.cat === 'dom') { const d = DOM[filt.val]; title = 'Where ' + d[0] + ' data lives'; what = 'Typical data: ' + d[1] + '. Highlighted buildings show every place this data is created, moved, stored or used.'; extraRows = [['Accountable data owner', d[2]]]; }
+  if (filt.cat === 'team') { title = TEAM[filt.val] + ': your part of the city'; what = 'The highlighted buildings are the ones this team builds, runs or is accountable for.'; }
+  if (filt.cat === 'loc') { title = LOC[filt.val] || LOCS[filt.val]; what = filt.val === 'cloud' ? 'Rented servers in the provider\'s region: ingestion, the data platform and the AI layer all run here.' : filt.val === 'onprem' ? 'Servers the company owns and runs itself: the ERP, master data, SQL databases and SAP BW.' : filt.val === 'saas' ? 'Apps and files on vendors\' servers; the company reaches its data through APIs.' : filt.val === 'edge' ? 'Plants and the OT network: control systems, sensors and the historian.' : 'Where people read results: laptops, phones and browsers.'; }
+  if (filt.cat === 'type') { title = TYPES[filt.val][0]; what = 'Only this kind of data keeps moving; its path is highlighted.'; }
+  const path = '<ol class="path">' + ORDER.map(zid => hits.filter(n => n.z === zid).map(n => '<li style="--c:' + ZB[zid].css + '"><i></i><div><b>' + esc(n.t) + '</b> <span>· ' + esc(n.sh) + '</span></div></li>').join('')).join('') + '</ol>';
+  setPanel({zone:'Filter', title, what, rows:extraRows, extra:path, step:hits.length + ' of ' + N.filter(visible).length + ' buildings match. Tap one for details.'});
+}
+const FS = {dom:$('f-dom'), team:$('f-team'), loc:$('f-loc'), type:$('f-type')};
+Object.keys(FS).forEach(cat => FS[cat].addEventListener('change', e => {
+  stopAll(); Object.keys(FS).forEach(c => { if (c !== cat) FS[c].value = ''; });
+  filt = e.target.value ? {cat, val:e.target.value} : null; clearSel(); zoneF = null;
+  apply(); filterPanel(); if (filt) fitTo(N.filter(n => n.fm && visible(n))); else flyTo(HOME_T, homeDist());
+}));
+$('fclear').onclick = () => { stopAll(); Object.values(FS).forEach(s => s.value = ''); filt = null; apply(); zoneF ? layerPanel(ZB[zoneF]) : overviewPanel(); };
+
+const SEQ = []; ZONES.forEach(z => { SEQ.push({z:z.id}); N.filter(n => n.z === z.id).forEach(n => SEQ.push({n:n.id})); });
+let si = -1;
+function go(i){ for (let k=0;k<SEQ.length;k++){ si = ((i + k) % SEQ.length + SEQ.length) % SEQ.length; const s = SEQ[si]; if (s.z) { showLayer(s.z); return; } if (visible(byId[s.n])) { select(s.n); return; } } }
+function goBack(){ for (let k=1;k<=SEQ.length;k++){ const j = ((si - k) % SEQ.length + SEQ.length) % SEQ.length; const s = SEQ[j]; if (s.z || visible(byId[s.n])) { si = j; s.z ? showLayer(s.z) : select(s.n); return; } } }
+function syncSeq(){ const j = SEQ.findIndex(s => sel ? s.n === sel : s.z === zoneF); if (j >= 0) si = j; }
+function stopAll(){ if (touring) { clearInterval(touring); touring = null; $('tour').textContent = 'Play tour'; } if (shifting) { clearTimeout(shifting); shifting = null; $('shift').textContent = 'Play the AI shift'; if (era === 'shift') era = 'after'; } }
+$('tour').onclick = () => { if (touring) { stopAll(); return; } stopAll(); $('tour').textContent = 'Pause tour'; syncSeq(); go(si + 1); touring = setInterval(() => go(si + 1), 4800); };
+$('next').onclick = () => { stopAll(); syncSeq(); go(si + 1); };
+$('prev').onclick = () => { stopAll(); syncSeq(); goBack(); };
+$('reset').onclick = () => { stopAll(); showLayer(null); };
+$('night').onclick = e => { night = !night; e.currentTarget.textContent = night ? 'Day view' : 'Night view'; e.currentTarget.setAttribute('aria-pressed', String(night)); theme(); };
+$('roles').onclick = e => { showRoles = !showRoles; e.currentTarget.textContent = showRoles ? 'Hide people' : 'Show people'; e.currentTarget.setAttribute('aria-pressed', String(showRoles)); if (!showRoles && selRole) showLayer(null); apply(); };
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; stopAll(); showLayer(b.dataset.z || null); });
+$('ichips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; stopAll(); if (b.dataset.n) select(b.dataset.n); else showLayer(b.dataset.z); });
+function setEra(e){ era = e; if (sel && !visible(byId[sel])) clearSel(); apply(); }
+$('m-before').onclick = () => { stopAll(); setEra('before'); clearSel(); zoneF = 'ai'; apply(); zoneView('ai');
+  setPanel({ai:true, zone:'Before AI, around 2018', title:'A classic data platform', what:'Tables flowed from business systems through pipelines into a lake and warehouse, and people read dashboards. Classic ML models used a feature store and a model registry. Documents mostly stayed in folders.', chips:'<button id="seeafter">Show what AI added</button>'}); };
+$('m-after').onclick = () => { stopAll(); setEra('after'); showLayer('ai'); };
+$('info').addEventListener('click', e => { if (e.target.id === 'seeafter') $('shift').click(); });
+
+function shiftStep(i){
+  if (i >= SHIFT.length) { shifting = null; $('shift').textContent = 'Play the AI shift'; setEra('after'); showLayer('ai'); return; }
+  const s = SHIFT[i]; s.show.forEach(id => byId[id].shown = true);
+  const n = byId[s.f]; clearSel(); sel = s.f; apply();
+  setPanel({ai:true, zone:'The AI shift · change ' + (i + 1) + ' of ' + SHIFT.length, title:s.t, what:'',
+    extra:'<div class="cmp"><div><b>Before AI</b>' + esc(s.b) + '</div><div><b>With AI</b>' + esc(s.a) + '</div></div>'});
+  ringAt(n.bb); flyTo(new THREE.Vector3(n.p[0], 1.5, n.p[1] + 1), small() ? 34 : 27);
+  shifting = setTimeout(() => shiftStep(i + 1), 5200);
+}
+$('shift').onclick = () => {
+  if (shifting) { stopAll(); setEra('after'); showLayer('ai'); return; }
+  stopAll(); $('shift').textContent = 'Stop the AI shift';
+  N.forEach(n => n.shown = false); zoneF = 'ai'; clearSel(); era = 'shift'; apply(); zoneView('ai');
+  setPanel({ai:true, zone:'The AI shift', title:'Watch the AI layer being built', what:'Starting from the classic platform, six changes arrive one by one.'});
+  shifting = setTimeout(() => shiftStep(0), 2200);
+};
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let down = null;
+renderer.domElement.addEventListener('pointerdown', e => { down = {x:e.clientX, y:e.clientY}; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pick, false).find(h => { const id = h.object.userData.id; if (id.startsWith('r-')) return showRoles; const n = byId[id]; return n && n.scale > 0.5; });
+  if (hit) { stopAll(); select(hit.object.userData.id); }
+});
+controls.addEventListener('start', () => { fly = null; });
+
+function size(){ const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); LBL.forEach(L => L.w = 0); }
+const ro = new ResizeObserver(size); ro.observe(view);
+
+const v = new THREE.Vector3();
+function wantLabel(L, zd){
+  if (L.n) { const n = L.n; if (!n.g.visible || n.scale < 0.9) return false;
+    if (n.id === sel || n.nb) return true;
+    if (sel || selRole) return false;
+    if (filt) return n.fm;
+    if (zoneF) return n.z === zoneF;
+    return zd < 80; }
+  if (L.zone) return !sel && !selRole && !zoneF;
+  if (L.bd) return !sel && !selRole && !zoneF && !filt;
+  if (L.role) return showRoles && (selRole === L.role.id || (!sel && !selRole && (zoneF ? L.role.works.some(id => byId[id].z === zoneF) : (!filt && zd < 95))));
+  return false;
+}
+function layoutLabels(zd){
+  const W = view.clientWidth, H = view.clientHeight, placed = [];
+  const cand = [];
+  LBL.forEach(L => {
+    let want = L.edgeF ? (L.edgeF.hot && L.edgeF.sh) : wantLabel(L, zd);
+    if (want) { v.copy(L.pos).project(camera); if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) want = false; else { L.x = (v.x + 1) / 2 * W; L.y = (1 - v.y) / 2 * H; } }
+    if (!want) { if (L.on) { L.el.style.display = 'none'; L.on = false; } return; }
+    let pr = L.prio; if (L.n && L.n.id === sel) pr = 100; if (L.n && L.n.nb) pr = 85; if (L.role && L.role.id === selRole) pr = 100;
+    cand.push({L, pr});
+  });
+  cand.sort((a, b) => b.pr - a.pr);
+  cand.forEach(({L}) => {
+    if (!L.on) { L.el.style.display = ''; L.on = true; }
+    if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+    const left = L.bd ? L.x : L.x - L.w / 2, top = L.y - L.h;
+    const r = [left - 3, top - 3, left + L.w + 3, top + L.h + 3];
+    const hit = placed.some(p => r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1]) || r[2] < 0 || r[0] > W || r[3] < 0 || r[1] > H;
+    if (hit) { L.el.style.display = 'none'; L.on = false; return; }
+    placed.push(r); L.el.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)';
+  });
+}
+flows.forEach(f => { f.L.edgeF = f; });
+LBL.forEach(L => { L.el.style.transform = 'translate(-9999px,0)'; });
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clock = new THREE.Clock();
+const aiZ = ZB.ai;
+const pPos = new THREE.Vector3();
+let frame = 0, onScreen = true;
+new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }).observe(view);
+renderer.shadowMap.needsUpdate = true;
+function loop(){
+  requestAnimationFrame(loop);
+  frame++;
+  if (!onScreen || (LOW && frame % 2)) return;
+  const dt = Math.min(clock.getDelta(), 0.08), t = clock.elapsedTime;
+  let moving = false; const zd = camera.position.distanceTo(controls.target);
+  N.forEach(n => { const d = n.target - n.scale; if (Math.abs(d) > 0.002) { moving = true; n.scale += d * Math.min(1, dt * (reduce ? 60 : 5)); } else n.scale = n.target;
+    const s = Math.max(0.0001, n.scale); n.g.scale.set(1, s, 1); const vis = s > 0.02; n.g.visible = vis; n.shadow.visible = vis; n.extra.forEach(g => g.visible = vis); });
+  if (moving) renderer.shadowMap.needsUpdate = true;
+  flows.forEach((f, i) => { for (let k=0;k<PER;k++){
+    const u = reduce ? (k / PER + f.off) % 1 : (t * f.sp * (f.hot ? 1.6 : 1) + k / PER + f.off) % 1;
+    f.curve.getPoint(u, pPos); dm.position.copy(pPos); dm.rotation.set(0, 0, 0); dm.scale.setScalar(f.pv ? (f.hot ? 1.4 : 1) : 0); dm.updateMatrix(); pInst.setMatrixAt(i * PER + k, dm.matrix); }
+    if (f.sh !== f.av) { f.av = f.sh; if (f.sh) arrows.setMatrixAt(i, f.mat); else { dm.scale.set(0, 0, 0); dm.updateMatrix(); arrows.setMatrixAt(i, dm.matrix); } arrows.instanceMatrix.needsUpdate = true; } });
+  pInst.instanceMatrix.needsUpdate = true;
+  ZONES.forEach(z => { const o = z.dimP.material.opacity; if (Math.abs(o - z.dimT) > 0.005) z.dimP.material.opacity = o + (z.dimT - o) * Math.min(1, dt * 6); });
+  if (!reduce) {
+    blink.forEach(b => { b.m.material.emissiveIntensity = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + b.ph)); });
+    spin.forEach(s => { if (s.boom) s.m.rotation.x = (s.rev ? 1 : -1) * Math.max(0, Math.sin(t * 0.8)) * 1.2; else s.m.rotation[s.ax] += s.s * dt; });
+    movers.forEach(m => { const u = (t * (m.fast ? 0.5 : 0.18) + m.ph) % 1; if (m.x0 != null) m.m.position.set(m.x0 + (m.x1 - m.x0) * u, m.y, m.z); else m.m.position.set(0, m.y, m.z0 + (m.z1 - m.z0) * u); });
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.6); aiZ.glow.material.opacity = 0.08 + 0.12 * pulse; aiLight.intensity = 0.5 + 0.5 * pulse;
+    if (ring.visible) ring.scale.setScalar((ring.userData.base || 1) * (1 + Math.sin(t * 4) * 0.04));
+    N.forEach(n => { if (n.pad.visible) n.pad.material.opacity = 0.22 + 0.15 * pulse; });
+  }
+  if (fly) { fly.k = Math.min(1, fly.k + dt / 1.2); const e = fly.k < 0.5 ? 2 * fly.k * fly.k : 1 - ((-2 * fly.k + 2) ** 2) / 2;
+    camera.position.lerpVectors(fly.from, fly.to, e); controls.target.lerpVectors(fly.ft, fly.tt, e); if (fly.k >= 1) fly = null; }
+  controls.update();
+  renderer.render(scene, camera);
+  layoutLabels(zd);
+}
+size();
+camera.position.copy(HOME_T.clone().add(dirNow().clone().multiplyScalar(homeDist()))); controls.target.copy(HOME_T);
+apply();
+loop();
+}
+}
+</script>
+</body>
+</html>
