@@ -4,7 +4,9 @@ An interactive 3D model that shows how data moves through a large organisation, 
 
 **Try it:** open [`index.html`](index.html) in a browser, or use the live version: `https://abhishekasp.github.io/data-architecture-3d/`
 
-![Overview of the data city](docs/overview.jpg)
+![Overview of the data city]
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/6a8a4f08-b255-4cd1-a2cb-32537bd41501" />
+
 
 Demo video (41 seconds): [`docs/demo.mp4`](docs/demo.mp4)
 
